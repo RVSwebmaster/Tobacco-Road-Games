@@ -1,4 +1,4 @@
-import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mjs";
+import { buildCreatorPlateboardSchedule, getCreatorPlateboardVisualTestSlots } from "./creator-plateboard-schedule.mjs?v=20261128-visual-test1";
 
 (() => {
   const wall = document.querySelector("[data-creator-plateboard]");
@@ -11,6 +11,7 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
   const configuredInterval = positiveInteger(wall.dataset.intervalSeconds, 60);
   const transitFactor = 3;
   let feedItems = [];
+  let visualTestAds = [];
   let intervalSeconds = configuredInterval;
   let schedule = [];
   let scheduleDate = "";
@@ -56,6 +57,7 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
   async function loadFeed() {
     if (timer) clearTimeout(timer);
     timer = 0;
+    visualTestAds = [];
     if (previewMotion) {
       feedItems = previewItems.length ? previewItems : await loadLocalPreviewItems();
       intervalSeconds = 5;
@@ -71,15 +73,23 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
       const payload = await response.json();
       feedItems = Array.isArray(payload.items) ? payload.items : [];
       intervalSeconds = positiveInteger(payload.intervalSeconds, configuredInterval);
+      if (Array.isArray(payload.visualTestAdKeys)) {
+        visualTestAds = payload.visualTestAdKeys.map(key => feedItems.find(ad => ad.adKey === key)).filter(Boolean);
+      }
     } catch {
       feedItems = localHost ? previewItems : [];
       intervalSeconds = configuredInterval;
     }
 
     const current = new Date();
-    if (feedItems.length) intervalSeconds = Math.min(intervalSeconds, Math.max(1, Math.floor(12 * 60 * 60 / feedItems.length)));
+    const regularAdsCount = feedItems.length - visualTestAds.length;
+    if (regularAdsCount) intervalSeconds = Math.min(intervalSeconds, Math.max(1, Math.floor(12 * 60 * 60 / regularAdsCount)));
     scheduleDate = utcDateKey(current);
-    schedule = buildCreatorPlateboardSchedule(feedItems, { date: current, intervalSeconds }).schedule;
+    schedule = buildCreatorPlateboardSchedule(feedItems, {
+      date: current,
+      intervalSeconds,
+      visualTestAdKeys: visualTestAds.map(ad => ad.adKey),
+    }).schedule;
     sync();
   }
 
@@ -109,6 +119,13 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
     const intervalMs = intervalSeconds * 1000;
     const transitMs = intervalMs * transitFactor;
     const active = schedule.filter(item => item.startsAtMs <= now && item.startsAtMs + transitMs > now);
+    const testSlots = getCreatorPlateboardVisualTestSlots(schedule, visualTestAds, {
+      now,
+      intervalMs,
+      transitSlots: transitFactor,
+    });
+    active.push(...testSlots.entries);
+    active.sort((left, right) => left.startsAtMs - right.startsAtMs);
     wall.replaceChildren(...active.map(item => makePoster(item, now, intervalMs, transitMs)));
     wall.dataset.scheduleCapacity = String(Math.floor(12 * 60 * 60 / intervalMs) * 2);
     wall.dataset.scheduleDate = scheduleDate;
@@ -116,7 +133,7 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
     const futureStart = schedule.find(item => item.startsAtMs > now)?.startsAtMs ?? Infinity;
     const nextEnd = active.length ? Math.min(...active.map(item => item.startsAtMs + transitMs)) : Infinity;
     const nextMidnight = Date.UTC(new Date(now).getUTCFullYear(), new Date(now).getUTCMonth(), new Date(now).getUTCDate() + 1);
-    const nextChange = Math.min(futureStart, nextEnd, nextMidnight, now + 60_000);
+    const nextChange = Math.min(futureStart, nextEnd, testSlots.nextStart, nextMidnight, now + 60_000);
     timer = setTimeout(sync, Math.max(50, nextChange - now));
   }
 

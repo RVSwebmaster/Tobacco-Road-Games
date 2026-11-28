@@ -8,8 +8,8 @@ const scheduleUrl = pathToFileURL(path.join(root, "assets/js/creator-plateboard-
 const helperUrl = pathToFileURL(path.join(root, "functions/_lib/creator-plateboard.mjs"));
 
 (async () => {
-  const { buildCreatorPlateboardSchedule } = await import(scheduleUrl.href);
-  const { getCreatorPlateboardAds, getCreatorPlateboardIntervalSeconds } = await import(helperUrl.href);
+  const { buildCreatorPlateboardSchedule, getCreatorPlateboardVisualTestSlots } = await import(scheduleUrl.href);
+  const { getCreatorPlateboardAds, getCreatorPlateboardIntervalSeconds, getCreatorPlateboardVisualTestAdKeys } = await import(helperUrl.href);
   const date = "2026-11-25";
   const creators = Array.from({ length: 720 }, (_, index) => ({ creatorId: `creator-${index}` }));
   const scheduled = buildCreatorPlateboardSchedule(creators, { date, intervalSeconds: 60 });
@@ -32,6 +32,39 @@ const helperUrl = pathToFileURL(path.join(root, "functions/_lib/creator-plateboa
   assert.throws(() => buildCreatorPlateboardSchedule([], { intervalSeconds: 0 }), /whole number/);
   assert.equal(getCreatorPlateboardIntervalSeconds("30"), 30);
   assert.equal(getCreatorPlateboardIntervalSeconds("0"), 60);
+
+  const visualTestAds = Array.from({ length: 4 }, (_, index) => ({
+    creatorId: `test-creator-${index}`, adKey: `test-ad-${index}`, completeArtwork: 1,
+  }));
+  const visualTestAdKeys = visualTestAds.map(ad => ad.adKey);
+  const normalAds = [{ creatorId: "regular-creator", adKey: "regular-ad" }];
+  const normal = buildCreatorPlateboardSchedule(normalAds, { date, intervalSeconds: 60 });
+  const whileTesting = buildCreatorPlateboardSchedule([...normalAds, ...visualTestAds], {
+    date, intervalSeconds: 60, visualTestAdKeys,
+  });
+  assert.deepEqual(whileTesting.schedule, normal.schedule, "The test does not move a regular Creator's two appearances.");
+
+  const start = normal.schedule[0].startsAtMs;
+  const slots = now => getCreatorPlateboardVisualTestSlots(whileTesting.schedule, visualTestAds, {
+    now, intervalMs: 60_000, transitSlots: 3,
+  });
+  assert.equal(slots(start + 121_000).entries.length, 2, "Test ads do not take a regular Creator's slot.");
+  const first = slots(start + 181_000);
+  const next = slots(first.nextStart + 1_000);
+  assert.deepEqual(first.entries.map(entry => entry.startsAtMs), [1, 2, 3].map(minute => start + minute * 60_000));
+  assert.equal(next.entries[2].startsAtMs, first.nextStart);
+  assert.equal(new Set([...first.entries, ...next.entries].map(entry => entry.ad.adKey)).size, 4);
+  assert.ok(next.entries.every(entry => entry.appearance === "test"));
+  const settingDatabase = settingValue => ({
+    prepare: () => ({ bind: key => {
+      assert.equal(key, "creator_plateboard_visual_test_ad_ids");
+      return { first: async () => ({ setting_value: settingValue }) };
+    } }),
+  });
+  const configured = settingDatabase(JSON.stringify(visualTestAdKeys));
+  assert.deepEqual(await getCreatorPlateboardVisualTestAdKeys(configured, visualTestAds), visualTestAdKeys);
+  assert.deepEqual(await getCreatorPlateboardVisualTestAdKeys(configured, visualTestAds.slice(1)), [], "Unapproved keys cannot enter test rotation.");
+  assert.deepEqual(await getCreatorPlateboardVisualTestAdKeys(settingDatabase("invalid"), visualTestAds), []);
 
   let capturedSql = "";
   const database = {

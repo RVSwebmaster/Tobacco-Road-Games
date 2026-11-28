@@ -1280,7 +1280,7 @@ function buildGuestLandingPage(products) {
   if (!navPattern.test(html)) throw new Error("Approved homepage navigation could not be found for the Guest Landing Page.");
   if (!mainPattern.test(html)) throw new Error("Approved homepage content could not be found for the Guest Landing Page.");
 
-  const guestStylesheet = `  <script src="/assets/js/magical-bookshelf.js?v=${GUEST_FEATURE_CACHE_BUST}"></script>\n  <script src="/assets/js/open-rules-library.js?v=${OPEN_RULES_LIBRARY_CACHE_BUST}" defer></script>\n  <script type="module" src="/assets/js/creator-plateboard.js?v=20261128-complete-artwork1"></script>\n  <link rel="stylesheet" href="/assets/css/guest-landing.css?v=${GUEST_EXAMINATION_STYLE_CACHE_BUST}">\n  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=20261128-complete-artwork1">\n`;
+  const guestStylesheet = `  <script src="/assets/js/magical-bookshelf.js?v=${GUEST_FEATURE_CACHE_BUST}"></script>\n  <script src="/assets/js/open-rules-library.js?v=${OPEN_RULES_LIBRARY_CACHE_BUST}" defer></script>\n  <script type="module" src="/assets/js/creator-plateboard.js?v=20261128-complete-artwork1&amp;rev=20261128-visual-test1"></script>\n  <link rel="stylesheet" href="/assets/css/guest-landing.css?v=${GUEST_EXAMINATION_STYLE_CACHE_BUST}">\n  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=20261128-complete-artwork1">\n`;
   const next = html
     .replace("<title>Tobacco Road Games</title>", "<title>Guest Landing Page | Tobacco Road Games</title>")
     .replace('content="Tobacco Road Games is a marketplace for tabletop games, creator releases, bundles, and physical goods."', 'content="Browse and shop Tobacco Road Games as a Guest without creating an account."')
@@ -1344,7 +1344,7 @@ function renderCustomerLandingPage(guestLandingPage) {
   if (customerPage === guestLandingPage) throw new Error("Customer storefront markers could not be added.");
   customerPage = customerPage
     .replace(/styles\.css\?v=[^"\s]+/, `styles.css?v=${CUSTOMER_PLATEBOARD_CACHE_BUST}`)
-    .replace(/creator-plateboard\.js\?v=[^"]+/, `creator-plateboard.js?v=${CUSTOMER_PLATEBOARD_CACHE_BUST}`)
+    .replace(/creator-plateboard\.js\?v=[^"]+/, `creator-plateboard.js?v=${CUSTOMER_PLATEBOARD_CACHE_BUST}&amp;rev=20261128-visual-test1`)
     .replace(/creator-plateboard\.css\?v=[^"]+/, `creator-plateboard.css?v=${CUSTOMER_PLATEBOARD_CACHE_BUST}`)
     .replace(/guest-landing\.css\?v=[^"]+/, `guest-landing.css?v=${CUSTOMER_PLATEBOARD_CACHE_BUST}`)
     .replace(/<script src="\/assets\/js\/guest-product-preview\.js\?v=[^"]+" defer><\/script>/, `<script src="/assets/js/guest-product-preview.js?v=${CUSTOMER_UPPER_SHELVES_CACHE_BUST}" defer></script>`)
@@ -1402,7 +1402,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
     .replace("</main>", '<p id="member-profile-status" class="member-profile-visually-hidden" data-member-profile-status role="status">Checking member session…</p>\n    </main>')
     .replace(/\s*<script src="\/assets\/js\/[^\"]+"><\/script>/g, "")
     .replace(/\s*<script src="\/assets\/js\/[^\"]+" defer><\/script>/g, "")
-    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n  <link rel="stylesheet" href="/assets/css/creator-dashboard.css?v=20261128-plateboard-advertising">\n` : ""}${profileAdvertising || dashboardAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=20261128-complete-artwork1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=20261128-complete-artwork1"></script>\n' : ""}</head>`)
+    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n  <link rel="stylesheet" href="/assets/css/creator-dashboard.css?v=20261128-plateboard-advertising">\n` : ""}${profileAdvertising || dashboardAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=20261128-complete-artwork1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=20261128-complete-artwork1&amp;rev=20261128-visual-test1"></script>\n' : ""}</head>`)
     .replace(/<\/main>\s*<\/div>/, `</main>\n      ${dashboardEnabled ? renderCustomerMembershipDashboard() + "\n    " : ""}${profileFooter}</div>`)
     .replace("</body>", [
       '  <script src="/assets/js/storefront.js?v=20261112-rendered-spines5" defer></script>',

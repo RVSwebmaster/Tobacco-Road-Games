@@ -4,7 +4,11 @@ import {
   validateSessionCsrf,
 } from "./account-auth.mjs";
 import { resolveCreatorMembershipIdentity } from "./creator-identity-selection.mjs";
-import { getCreatorPlateboardAds, getCreatorPlateboardIntervalSeconds } from "./creator-plateboard.mjs";
+import {
+  getCreatorPlateboardAds,
+  getCreatorPlateboardIntervalSeconds,
+  getCreatorPlateboardVisualTestAdKeys,
+} from "./creator-plateboard.mjs";
 import { buildCreatorPlateboardSchedule } from "../../assets/js/creator-plateboard-schedule.mjs";
 
 export const PLATEBOARD_AD_SPEC = Object.freeze({
@@ -78,12 +82,14 @@ export async function handleCreatorPlateboardAdvertisingPreviewRequest(request, 
 export async function getCreatorPlateboardAdvertising(database, creatorId, env = {}, options = {}) {
   const ads = await rows(database.prepare("SELECT id,creator_id,replaces_ad_id,alt_text,original_filename,normalized_filename,content_type,width,height,size_bytes,state,created_at,updated_at,submitted_at,validated_at,removed_at FROM creator_plateboard_ads WHERE creator_id=? AND state<>'superseded' ORDER BY created_at DESC LIMIT 10").bind(creatorId));
   const feed = await getCreatorPlateboardAds(database);
+  const visualTestAdKeys = await getCreatorPlateboardVisualTestAdKeys(database, feed);
   const configuredInterval = getCreatorPlateboardIntervalSeconds(env.CREATOR_PLATEBOARD_ENTRY_INTERVAL_SECONDS);
-  const intervalSeconds = feed.length
-    ? Math.min(configuredInterval, Math.max(1, Math.floor(12 * 60 * 60 / feed.length)))
+  const regularAdsCount = feed.length - visualTestAdKeys.length;
+  const intervalSeconds = regularAdsCount
+    ? Math.min(configuredInterval, Math.max(1, Math.floor(12 * 60 * 60 / regularAdsCount)))
     : configuredInterval;
   const date = new Date(options.nowMs || Date.now());
-  const daily = buildCreatorPlateboardSchedule(feed, { date, intervalSeconds });
+  const daily = buildCreatorPlateboardSchedule(feed, { date, intervalSeconds, visualTestAdKeys });
   const schedule = daily.schedule.filter(item => item.creatorId === creatorId).map(item => ({
     appearance: item.appearance,
     startsAt: new Date(item.startsAtMs).toISOString(),

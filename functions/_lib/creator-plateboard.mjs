@@ -59,3 +59,18 @@ export function getCreatorPlateboardIntervalSeconds(value) {
   const interval = Number(value);
   return Number.isInteger(interval) && interval >= 1 && interval <= 3600 ? interval : 60;
 }
+
+export async function getCreatorPlateboardVisualTestAdKeys(database, approvedAds) {
+  try {
+    const row = await database.prepare(
+      "SELECT setting_value FROM runtime_settings WHERE setting_key = ?"
+    ).bind("creator_plateboard_visual_test_ad_ids").first();
+    const ids = JSON.parse(row?.setting_value || "[]");
+    if (!Array.isArray(ids) || ids.length !== 4 || new Set(ids).size !== ids.length) return [];
+
+    const approvedKeys = new Set(approvedAds.filter(ad => ad.completeArtwork).map(ad => ad.adKey));
+    return ids.every(id => typeof id === "string" && approvedKeys.has(id)) ? ids : [];
+  } catch {
+    return [];
+  }
+}
