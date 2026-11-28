@@ -32,7 +32,7 @@ const GUEST_EXAMINATION_CACHE_BUST = "20261116-guest-book-examination7";
 const GUEST_EXAMINATION_STYLE_CACHE_BUST = "20261116-guest-examination-close1";
 const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261116-customer-upper-shelves1";
 const CUSTOMER_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
-const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard3";
+const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard4";
 const CUSTOMER_PLATEBOARD_CACHE_BUST = "20261125-customer-plateboard1";
 const CREATOR_PROFILE_SHELF_CACHE_BUST = "creator-profile-shelf5";
 const CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST = "creator-profile-shelf6";
@@ -1095,9 +1095,9 @@ function renderStorefrontSponsorMarquee() {
         </aside>`;
 }
 
-function renderCustomerProfileAdvertisingDisplays() {
-  return `${renderHomepageBricABracShelf({ postingWall: true })}
-      ${renderHomepageAdMarquee()}`;
+function renderCustomerProfileAdvertisingDisplays({ dashboard = false } = {}) {
+  return `${renderHomepageBricABracShelf({ postingWall: true, dashboardAdvertising: dashboard })}
+      ${renderHomepageAdMarquee(HOMEPAGE_AD_PREVIEW, { dashboardAdvertising: dashboard })}`;
 }
 
 function renderCreatorProfileBookTemplate() {
@@ -1360,6 +1360,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
   const creatorShelfStyleCacheBust = canonicalPath === "/creator/" ? "creator-profile-shelf6" : CREATOR_PROFILE_SHELF_CACHE_BUST;
   const creatorShelfRendererCacheBust = canonicalPath === "/creator/" ? "creator-profile-shelf7" : CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST;
   const hasMembershipDashboard = dashboardEnabled;
+  const dashboardAdvertising = dashboardEnabled;
   const mainPattern = /<main id="top"[^>]*>[\s\S]*?<\/main>/;
   const navPattern = /<nav class="site-nav" aria-label="Primary"[^>]*>[\s\S]*?<\/nav>/;
   if (!mainPattern.test(guestLandingPage) || !navPattern.test(guestLandingPage)) {
@@ -1393,7 +1394,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
       libraryBay: renderGuestLibraryBay({ role: "member-profile" }),
       identityBay: renderHomepageIdentityBay({ memberIdentity: true, memberTierBadge: true }),
       openRulesBay: renderRoleOpenRulesBay("member-profile", { rotateCatalogCovers: creatorCatalogRotation }),
-      afterCabinetMarkup: `${profileAdvertising ? renderCustomerProfileAdvertisingDisplays() : ""}${creatorShelfProfile ? renderCreatorProfileShelfSections(canonicalPath) : ""}`,
+      afterCabinetMarkup: `${profileAdvertising ? renderCustomerProfileAdvertisingDisplays() : dashboardAdvertising ? renderCustomerProfileAdvertisingDisplays({ dashboard: true }) : ""}${creatorShelfProfile ? renderCreatorProfileShelfSections(canonicalPath) : ""}`,
       includeLowerContent: false,
       creatorTitleBoard: true
     }))
@@ -1402,7 +1403,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
     .replace("</main>", '<p id="member-profile-status" class="member-profile-visually-hidden" data-member-profile-status role="status">Checking member session…</p>\n    </main>')
     .replace(/\s*<script src="\/assets\/js\/[^\"]+"><\/script>/g, "")
     .replace(/\s*<script src="\/assets\/js\/[^\"]+" defer><\/script>/g, "")
-    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n` : ""}${profileAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=creator-plateboard1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=creator-plateboard1"></script>\n' : ""}</head>`)
+    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n` : ""}${profileAdvertising || dashboardAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=creator-plateboard1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=creator-plateboard1"></script>\n' : ""}</head>`)
     .replace(/<\/main>\s*<\/div>/, `</main>\n      ${dashboardEnabled ? renderCustomerMembershipDashboard() + "\n    " : ""}${profileFooter}</div>`)
     .replace("</body>", [
       '  <script src="/assets/js/storefront.js?v=20261112-rendered-spines5" defer></script>',
@@ -1713,8 +1714,9 @@ function renderHomepageShopWallMain(products) {
     </main>`;
 }
 
-function renderHomepageBricABracShelf({ sumo = false, postingWall = sumo, previewAds = HOMEPAGE_BB1_AD_PREVIEW } = {}) {
+function renderHomepageBricABracShelf({ sumo = false, postingWall = sumo, previewAds = HOMEPAGE_BB1_AD_PREVIEW, dashboardAdvertising = false } = {}) {
   const postingWallAttributes = postingWall && !sumo ? ' data-creator-plateboard data-interval-seconds="60"' : "";
+  const dashboardAdvertisingAttributes = dashboardAdvertising ? ' data-dashboard-advertising hidden' : "";
   const previewMarkup = previewAds.map(ad => `<div class="bb1-ad-territory">
               <article class="bb1-poster bb1-poster--${escapeAttribute(ad.theme)}" data-plateboard-preview="true" data-creator-id="${escapeAttribute(ad.creatorId)}" data-creator-name="${escapeAttribute(ad.creator)}" data-title="${escapeAttribute(ad.title)}" data-tagline="${escapeAttribute(ad.tagline)}" data-secondary-copy="${escapeAttribute(ad.secondaryCopy)}" data-callout="${escapeAttribute(ad.callout)}" data-theme="${escapeAttribute(ad.theme)}" data-artwork="${escapeAttribute(ad.artwork)}" aria-labelledby="bb1-${escapeAttribute(ad.id)}-title">
                 <img class="bb1-poster__art" src="${escapeAttribute(ad.artwork)}" alt="" loading="eager" decoding="async" draggable="false">
@@ -1730,7 +1732,7 @@ function renderHomepageBricABracShelf({ sumo = false, postingWall = sumo, previe
   const postingWallMarkup = postingWall
     ? `<div class="bb1-posting-wall"${postingWallAttributes} role="group" tabindex="0" aria-label="Creator posters: fictional visual test ads">${previewMarkup ? `\n            ${previewMarkup}\n          ` : ""}</div>`
     : "";
-  return `<section class="shop-wall-row shop-wall-row--bric-a-brac" aria-label="Bric-a-Brac display shelf">
+  return `<section class="shop-wall-row shop-wall-row--bric-a-brac" aria-label="Bric-a-Brac display shelf"${dashboardAdvertisingAttributes}>
         <div class="shop-wall-bric-shelf"${sumo ? ' data-curio-shelf="bric-a-brac-1"' : postingWall ? "" : ' aria-hidden="true"'}>
           <div class="shop-wall-bric-shelf__back"${postingWall ? ' data-bb1-posting-wall' : ""}>${postingWallMarkup}</div>${sumo ? '\n          <img class="shop-wall-bric-shelf__sumo" data-curio-id="harimafuji" data-curio-behavior="movable" role="button" tabindex="0" aria-label="Yokozuna Harimafuji" aria-pressed="false" title="Yokozuna Harimafuji" src="/assets/images/storefront-shelf-dressing/sumo-funko-pop.png" alt="" loading="eager" decoding="async" draggable="false">' : ""}
           <div class="shop-wall-bric-shelf__surface"></div>${sumo ? '\n          <span class="shelf-curio-status" data-curio-status role="status" aria-live="polite"></span>' : ""}
@@ -1759,11 +1761,12 @@ function renderHomepageNewsChyron(headlines = HOMEPAGE_NEWS_PREVIEW) {
       </aside>`;
 }
 
-function renderHomepageAdMarquee(ads = HOMEPAGE_AD_PREVIEW) {
+function renderHomepageAdMarquee(ads = HOMEPAGE_AD_PREVIEW, { dashboardAdvertising = false } = {}) {
   const renderGroup = (repeat = false) => `<div class="storefront-ad-marquee__group"${repeat ? ' aria-hidden="true"' : ""}>
           ${ads.map(ad => renderHomepageAdItem(ad, repeat ? "-repeat" : "")).join("\n          ")}
         </div>`;
-  return `<aside class="storefront-ad-marquee" aria-label="Advertisement marquee">
+  const dashboardAdvertisingAttributes = dashboardAdvertising ? ' data-dashboard-advertising hidden' : "";
+  return `<aside class="storefront-ad-marquee" aria-label="Advertisement marquee"${dashboardAdvertisingAttributes}>
         <div class="storefront-ad-marquee__display">
           <div class="storefront-ad-marquee__viewport">
             <div class="storefront-ad-marquee__track">

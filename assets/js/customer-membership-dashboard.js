@@ -51,6 +51,10 @@
   }
 
   function renderDashboardPage(member) {
+    const dashboardAdvertising = ["creator", "premiumCreator", "founding25"].includes(member.accountClass);
+    document.querySelectorAll("[data-dashboard-advertising]").forEach((element) => {
+      element.hidden = !dashboardAdvertising;
+    });
     const tiers = ["customer", "creator", "premiumCreator", "founding25", "owner"];
     const pages = [
       ["membership", "Membership", "customer"],

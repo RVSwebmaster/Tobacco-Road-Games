@@ -19,14 +19,28 @@ const pageNames = [
 const membershipPage = dashboard.match(/<section class="customer-membership-dashboard"[\s\S]*?<\/section>\s*<\/section>/)?.[0] || "";
 
 assert.ok(membershipPage, "The shared Dashboard route contains the reusable Membership workspace.");
-assert.match(dashboard, /customer-membership-dashboard\.css\?v=customer-membership-dashboard3/);
-assert.match(dashboard, /customer-membership-dashboard\.js\?v=customer-membership-dashboard3/);
+assert.match(dashboard, /customer-membership-dashboard\.css\?v=customer-membership-dashboard4/);
+assert.match(dashboard, /customer-membership-dashboard\.js\?v=customer-membership-dashboard4/);
 assert.match(dashboard, /data-member-dashboard-page/);
 assert.match(dashboard, /data-member-identity-board/);
 assert.match(dashboard, /data-member-tier-badge/);
 assert.match(dashboard, /upper-cabinet-creator-desktop\.png\?v=creator-title-board3/);
 assert.match(dashboard, /upper-cabinet-creator-tablet\.png\?v=creator-title-board3/);
 assert.match(dashboard, /upper-cabinet-creator-mobile\.png\?v=creator-title-board3/);
+assert.equal((dashboard.match(/data-dashboard-advertising hidden/g) || []).length, 2,
+  "The Dashboard plateboard and external advertiser carousel both start hidden until membership resolves.");
+assert.equal((dashboard.match(/data-creator-plateboard/g) || []).length, 1,
+  "The shared Dashboard reuses exactly one Creator plateboard.");
+assert.equal((dashboard.match(/class="storefront-ad-marquee"/g) || []).length, 1,
+  "The shared Dashboard reuses exactly one external advertiser carousel.");
+assert.ok(dashboard.indexOf("data-fixed-cabinet") < dashboard.indexOf("data-creator-plateboard"),
+  "Dashboard advertising follows the fixed identity cabinet.");
+assert.ok(dashboard.indexOf("data-creator-plateboard") < dashboard.indexOf('class="storefront-ad-marquee"'),
+  "The external advertiser carousel immediately follows the Creator plateboard.");
+assert.ok(dashboard.indexOf('class="storefront-ad-marquee"') < dashboard.indexOf('data-customer-membership'),
+  "Both advertising displays remain above and outside the tabbed Dashboard workspace.");
+assert.match(dashboard, /creator-plateboard\.css\?v=creator-plateboard1/);
+assert.match(dashboard, /creator-plateboard\.js\?v=creator-plateboard1/);
 assert.match(membershipPage, /data-dashboard-tab="membership"/);
 assert.equal((membershipPage.match(/aria-current="page"/g) || []).length, 1, "Membership is the sole server-rendered default tab before tier state loads.");
 for (const section of pageNames) assert.match(membershipPage, new RegExp(`id="${section}"`), `Missing Customer Membership section ${section}.`);
@@ -55,6 +69,10 @@ assert.match(runtime, /requestJson\("\/api\/account\/library"/);
 assert.match(runtime, /requestJson\("\/api\/account\/payment-methods"/);
 assert.match(runtime, /history\.pushState/);
 assert.match(runtime, /showWorkspace\(key, member, allowed, tabs\)/);
+assert.match(runtime, /\["creator", "premiumCreator", "founding25"\]\.includes\(member\.accountClass\)/,
+  "Dashboard advertising is restricted to Creator, Premier Creator, and Founding-25 members.");
+assert.match(runtime, /querySelectorAll\("\[data-dashboard-advertising\]"\)/,
+  "The advertising furniture is toggled independently of the active Dashboard tab.");
 assert.match(runtime, /Payment management is unavailable right now/);
 assert.match(runtime, /data-payment-method-portal.*button\.disabled = true|button\.disabled = true/);
 assert.match(runtime, /requestJson\("\/api\/auth\/logout"/);
@@ -74,6 +92,8 @@ assert.match(navigation, /dashboard\.href = "\/dashboard\/"/);
 assert.match(builder, /dashboardEnabled: true/);
 assert.doesNotMatch(customerProfile, /data-customer-membership|customer-membership-dashboard/,
   "The membership Profile remains separate from the private Dashboard workspace.");
+assert.doesNotMatch(customerProfile, /data-dashboard-advertising/,
+  "Dashboard advertising does not alter the Customer Profile or other membership Profiles.");
 for (const profileFile of ["customer-profile/index.html", "creator/index.html", "founding-25-profile/index.html", "premium-creator-profile/index.html", "owner-profile/index.html"]) {
   assert.match(read(profileFile), /data-member-dashboard-nav-link/, `${profileFile} links to the shared Dashboard from its menu bar.`);
 }
