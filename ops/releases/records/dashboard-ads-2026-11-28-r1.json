@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "dashboard-ads-2026-11-28-r1",
+  "releaseSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+  "releaseBranch": "release/dashboard-ads-2026-11-28-r1",
+  "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+  "releaseManifest": {
+    "schemaVersion": 1,
+    "releaseId": "dashboard-ads-2026-11-28-r1",
+    "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+    "releaseBranch": "release/dashboard-ads-2026-11-28-r1",
+    "commitMessage": "Add membership-tier advertising to Dashboard",
+    "createdAt": "2026-11-28T20:10:56.336Z",
+    "buildCommand": "npm run release:build -- --ref 90607094d63f5379453c934b297fc4fcf6966dcc --release-branch release/dashboard-ads-2026-11-28-r1 --release-id dashboard-ads-2026-11-28-r1",
+    "pipelinePolicySha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+    "lineage": {
+      "mainSha": "ec950105e981fd235c6121f315c28af9b52b46ab",
+      "developmentSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+      "developmentDescendsFromMain": true,
+      "candidateDescendsFromDevelopment": true,
+      "exception": null
+    },
+    "pagesFileCount": 263,
+    "sourceOutputSha256": "7b7854f4819dc530edc2feb3b869fad2282c9df0e948440029c1ca315ee6acb4",
+    "pagesOutputSha256": "fde27f056ddd592fbc3a1db637dd084c546dd03ae387f82bdffbda91f5062196",
+    "criticalAssets": {
+      "index.html": "86ee2707a0cb3ef0d0df014c08e6a472fdda7a2e688973792e35aea8a441c880",
+      "guest/index.html": "b3434a56afa0f05e9148e2778643f1eb5cff1c5022c9b35aac045c8d6aff4a0d",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "932d2d62043ff04e074a52ea5112e996893cbaacfe442ee7cdc27a3fc3349105",
+      "customer-profile/index.html": "55538d7197ce66ff5393f09b9aafd75dc8d8b62d853b3cccad6104c6a5f34494",
+      "dashboard/index.html": "6c8cf4b3d0df319307c7339e76d7c93705757a6335e8e57fd20b1aac3a1e76dc",
+      "creator-tools/index.html": "ec855d46a2921a010719c9ea3625dcabe5336ef3a404fca387d3ffb12f0f1536",
+      "assets/css/customer-membership-dashboard.css": "f67c89ae0bc4148e6b08e4d5315c92d3e740f4f1206b9d161148f08760be1276",
+      "assets/js/customer-membership-dashboard.js": "e90933fa69b71273ffd4a69130ab4b4062f9372df59cb190369b3196fd9c31fa",
+      "creator/index.html": "d802d65e93b4345876921f0713a5f53a888f927878615c6be15f9a7ffdb080f4",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "2c3e20259e79efc0f96e34c1a19e108217a7a8ef9f3b1296e5ad398a840ddc4d"
+    },
+    "functionsSourceSha256": "547d096886dd59050db20488a2a3136d8a4aecedcabc582338fff66a1dbd4860",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "migrations": [],
+    "artifact": {
+      "sourceRoot": ".wrangler/release-pipeline/dashboard-ads-2026-11-28-r1/source",
+      "pagesOutput": ".wrangler/release-pipeline/dashboard-ads-2026-11-28-r1/source/.wrangler/release-pages-output"
+    },
+    "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2"
+  },
+  "build": {
+    "createdAt": "2026-11-28T20:10:56.336Z",
+    "buildCommand": "npm run release:build -- --ref 90607094d63f5379453c934b297fc4fcf6966dcc --release-branch release/dashboard-ads-2026-11-28-r1 --release-id dashboard-ads-2026-11-28-r1",
+    "pagesFileCount": 263,
+    "pagesOutputSha256": "fde27f056ddd592fbc3a1db637dd084c546dd03ae387f82bdffbda91f5062196",
+    "functionsSourceSha256": "547d096886dd59050db20488a2a3136d8a4aecedcabc582338fff66a1dbd4860",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "criticalAssets": {
+      "index.html": "86ee2707a0cb3ef0d0df014c08e6a472fdda7a2e688973792e35aea8a441c880",
+      "guest/index.html": "b3434a56afa0f05e9148e2778643f1eb5cff1c5022c9b35aac045c8d6aff4a0d",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "932d2d62043ff04e074a52ea5112e996893cbaacfe442ee7cdc27a3fc3349105",
+      "customer-profile/index.html": "55538d7197ce66ff5393f09b9aafd75dc8d8b62d853b3cccad6104c6a5f34494",
+      "dashboard/index.html": "6c8cf4b3d0df319307c7339e76d7c93705757a6335e8e57fd20b1aac3a1e76dc",
+      "creator-tools/index.html": "ec855d46a2921a010719c9ea3625dcabe5336ef3a404fca387d3ffb12f0f1536",
+      "assets/css/customer-membership-dashboard.css": "f67c89ae0bc4148e6b08e4d5315c92d3e740f4f1206b9d161148f08760be1276",
+      "assets/js/customer-membership-dashboard.js": "e90933fa69b71273ffd4a69130ab4b4062f9372df59cb190369b3196fd9c31fa",
+      "creator/index.html": "d802d65e93b4345876921f0713a5f53a888f927878615c6be15f9a7ffdb080f4",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "2c3e20259e79efc0f96e34c1a19e108217a7a8ef9f3b1296e5ad398a840ddc4d"
+    }
+  },
+  "preview": {
+    "target": "preview",
+    "projectName": "tobacco-road-games-acceptance",
+    "deploymentId": "a677572c-adfe-420d-86ab-de3c86c9e85f",
+    "deploymentUrl": "https://a677572c.tobacco-road-games-acceptance.pages.dev",
+    "deploymentEnvironment": "Preview",
+    "branch": "acceptance",
+    "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+    "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+    "sourceOutputSha256": "7b7854f4819dc530edc2feb3b869fad2282c9df0e948440029c1ca315ee6acb4",
+    "staticOutputSha256": "fde27f056ddd592fbc3a1db637dd084c546dd03ae387f82bdffbda91f5062196",
+    "verifiedAt": "2026-11-28T20:13:20.051Z",
+    "ownerApproval": {
+      "approved": true,
+      "approvedBy": "RV",
+      "approvedAt": "2026-11-28T20:13:28.776Z",
+      "projectName": "tobacco-road-games-acceptance",
+      "deploymentId": "a677572c-adfe-420d-86ab-de3c86c9e85f",
+      "previewUrl": "https://a677572c.tobacco-road-games-acceptance.pages.dev",
+      "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+      "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2"
+    }
+  },
+  "staging": {
+    "target": "staging",
+    "projectName": "tobacco-road-games-staging",
+    "deploymentId": "268fad8a-bb42-4045-972d-b375e972ecee",
+    "deploymentUrl": "https://268fad8a.tobacco-road-games-staging.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "staging",
+    "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+    "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+    "sourceOutputSha256": "7b7854f4819dc530edc2feb3b869fad2282c9df0e948440029c1ca315ee6acb4",
+    "staticOutputSha256": "fde27f056ddd592fbc3a1db637dd084c546dd03ae387f82bdffbda91f5062196",
+    "verifiedAt": "2026-11-28T20:14:42.362Z",
+    "verification": {
+      "passed": true,
+      "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+      "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+      "deploymentId": "268fad8a-bb42-4045-972d-b375e972ecee",
+      "deploymentUrl": "https://268fad8a.tobacco-road-games-staging.pages.dev",
+      "verifiedAt": "2026-11-28T20:15:00.604Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    }
+  },
+  "production": {
+    "target": "production",
+    "projectName": "tobacco-road-games",
+    "deploymentId": "e06e0bc7-eea2-4557-b569-8646763cdd1b",
+    "deploymentUrl": "https://e06e0bc7.tobacco-road-games.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "main",
+    "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+    "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+    "sourceOutputSha256": "7b7854f4819dc530edc2feb3b869fad2282c9df0e948440029c1ca315ee6acb4",
+    "staticOutputSha256": "fde27f056ddd592fbc3a1db637dd084c546dd03ae387f82bdffbda91f5062196",
+    "verifiedAt": "2026-11-28T20:16:24.154Z",
+    "verification": {
+      "target": "production",
+      "passed": true,
+      "commitSha": "90607094d63f5379453c934b297fc4fcf6966dcc",
+      "manifestSha256": "72de094eae785ddce7b802bda38049bbf093a50f9cbc0d978f223a8ef54254c2",
+      "verifiedAt": "2026-11-28T20:16:42.131Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    },
+    "rollbackDeployment": {
+      "deploymentId": "b2a79ced-7ed3-4ed3-b47a-439569aff997",
+      "deploymentUrl": "https://b2a79ced.tobacco-road-games.pages.dev",
+      "branch": "main",
+      "environment": "Production",
+      "source": "ec95010",
+      "capturedAt": "2026-11-28T20:15:50.2332738Z"
+    }
+  },
+  "migrations": [],
+  "completedAt": "2026-11-28T20:17:17.667Z"
+}
