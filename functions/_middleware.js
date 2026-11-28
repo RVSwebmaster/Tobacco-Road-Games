@@ -8,6 +8,7 @@ import { resolveMemberProfileAccess } from "./_lib/member-profile-access.mjs";
 
 export async function onRequest(context) {
   const pathname = new URL(context.request.url).pathname;
+  let hideCreatorWorkspace = false;
   if (isMarketplaceWriteDisabled(context.env, context.request)) {
     return marketplaceWriteDisabledResponse();
   }
@@ -51,6 +52,7 @@ export async function onRequest(context) {
     const session = await getCustomerSessionFromRequest(context.request, context.env);
     if (!session.valid) return noStoreDocument(Response.redirect(new URL("/account.html", context.request.url), 302));
     const membership = await resolveMemberProfileAccess(context.env.TRG_ORDERS, session.user);
+    hideCreatorWorkspace = !dashboardTierAtLeast(membership.accountClass, "creator");
     if (isLegacyCreatorDashboard(pathname)) {
       if (!dashboardTierAtLeast(membership.accountClass, "creator")) return dashboardForbidden();
       return noStoreDocument(Response.redirect(new URL("/dashboard/?page=creator", context.request.url), 302));
@@ -74,6 +76,11 @@ export async function onRequest(context) {
     ? withOwnerBuildHeaders(await context.next(), context.env)
     : await context.next();
   let documentResponse = usesOwnerSessionBootstrap ? ownerResponse(response, context) : response;
+  if (hideCreatorWorkspace) {
+    documentResponse = new HTMLRewriter()
+      .on('section[data-dashboard-workspace="creator"]', { element(element) { element.remove(); } })
+      .transform(documentResponse);
+  }
   if (requestsPublicBanner(pathname, response)) {
     documentResponse = new HTMLRewriter().on('header.site-header', { element(element) {
       element.after(`<aside class="marketplace-ad-banner" data-ad-banner data-ad-pool="public" hidden><a href="#"><span>Advertisement</span><img alt=""></a></aside><script src="/assets/js/ad-banner.js" defer></script>`, { html: true });

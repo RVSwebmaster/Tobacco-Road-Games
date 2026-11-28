@@ -100,6 +100,10 @@ assert.match(css, /background: #f5eedc/);
 assert.match(css, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
 assert.match(css, /@media \(max-width: 760px\)/);
 assert.match(middleware, /dashboardTierAtLeast\(membership\.accountClass, pageTiers\[page\]\)/);
+assert.match(middleware, /hideCreatorWorkspace = !dashboardTierAtLeast\(membership\.accountClass, "creator"\)/,
+  "Customers are not served Creator workspace markup.");
+assert.match(middleware, /section\[data-dashboard-workspace="creator"\][\s\S]*?element\.remove\(\)/,
+  "The server removes Creator controls from below-Creator Dashboard responses.");
 assert.match(middleware, /isLegacyCreatorDashboard\(pathname\)/);
 assert.doesNotMatch(middleware, /isCreatorTools\(pathname\)/,
   "The old Creator Tools route is retired rather than serving a separate managed page.");
