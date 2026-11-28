@@ -24,7 +24,6 @@ const CRITICAL_PAGES_FILES = Object.freeze([
   "customer.html",
   "customer-profile/index.html",
   "dashboard/index.html",
-  "creator-tools/index.html",
   "assets/css/customer-membership-dashboard.css",
   "assets/js/customer-membership-dashboard.js",
   "creator/index.html",

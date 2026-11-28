@@ -26,15 +26,13 @@ async function main() {
     }
     const redirects = fs.readFileSync(path.join(outputDirectory, "_redirects"), "utf8");
     assert.match(redirects, /^\/temp-creator\/ \/creator-dashboard\/ 301\s*$/m, "The former temporary Creator route must resolve through the protected legacy alias.");
+    assert.ok(redirects.includes("/creator-tools /dashboard/?page=creator 301"), "The retired Creator Tools URL redirects to the shared Dashboard Creator tab.");
+    assert.ok(redirects.includes("/creator-tools/* /dashboard/?page=creator 301"), "Nested legacy Creator Tools URLs also resolve to the shared Creator tab.");
     assert.doesNotMatch(redirects, /^\/creator-dashboard\/ \/temp-creator\//m, "The legacy Creator route must not redirect back to the temporary URL.");
     assert.equal(builder.publicDirectories.includes("temp-creator"), false, "The retired temporary Dashboard directory must not be published.");
     assert.equal(builder.publicDirectories.includes("creator-dashboard"), false, "The retired standalone Creator Dashboard must not be published.");
-    const creatorTools = fs.readFileSync(path.join(outputDirectory, "creator-tools", "index.html"), "utf8");
-    assert.match(creatorTools, /creator-dashboard\.js\?v=/, "Existing Creator tools runtime is missing from its preserved route.");
-    assert.match(creatorTools, /id="creator-pdf-intake"/, "Existing Creator tools remain available.");
-    assert.match(creatorTools, /creator-dashboard-shop-wall/, "Creator tools retain their approved furniture.");
-    assert.match(creatorTools, /upper-cabinet-creator-desktop\.png/, "Creator tools use their approved responsive cabinet artwork.");
-    assert.doesNotMatch(creatorTools, /creator-connect-dashboard|Open Stripe Express Dashboard/, "Shelved Stripe Express Dashboard UI must not be activated by route reconciliation.");
+    assert.equal(builder.publicDirectories.includes("creator-tools"), false, "The retired standalone Creator Tools page is not published.");
+    assert.equal(fs.existsSync(path.join(outputDirectory, "creator-tools")), false, "The retired Creator Tools document is absent from Pages output.");
     const creatorProfile = fs.readFileSync(path.join(outputDirectory, "creator", "index.html"), "utf8");
     assert.match(creatorProfile, /<title>Member Profile \| Tobacco Road Games<\/title>/, "The /creator/ route must be the shared Creator Profile.");
     assert.match(creatorProfile, /data-member-profile-page/);
@@ -53,6 +51,8 @@ async function main() {
     const dashboard = fs.readFileSync(path.join(outputDirectory, "dashboard", "index.html"), "utf8");
     assert.match(dashboard, /data-customer-membership/, "Pages output includes the single shared Common Membership workspace.");
     assert.match(dashboard, /data-dashboard-tabs/, "Pages output includes the shared tier tab architecture.");
+    assert.match(dashboard, /id="creator-pdf-intake"/, "Existing Creator publishing controls moved into the shared Creator tab.");
+    assert.match(dashboard, /id="creator-advertising"/, "Existing Creator advertising controls moved into the shared Creator tab.");
     assert.match(generatedCustomer, /data-homepage-library/);
     assert.doesNotMatch(generatedCustomer, /href="\/account\.html">Login\/Signup/);
     const section = (page, pattern) => page.match(pattern)?.[0] || "";

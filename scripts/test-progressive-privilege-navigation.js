@@ -35,7 +35,6 @@ async function assertCreatorSessionBootstrapBehavior() {
     + "\nglobalThis.trgOnRequest = onRequest;";
   const bootstrappedPaths = [];
   let accountClass = "customer";
-  let creatorDashboardAvailable = false;
   let sessionValid = true;
   const sandbox = {
     URL,
@@ -53,7 +52,7 @@ async function assertCreatorSessionBootstrapBehavior() {
     isPublicStorePage: () => false,
     maintenanceResponse: () => new Response("maintenance"),
     getCustomerSessionFromRequest: async () => ({ valid: sessionValid, user: { id: "test-user", role: "user" } }),
-    resolveMemberProfileAccess: async () => ({ accountClass, creatorDashboardAvailable }),
+    resolveMemberProfileAccess: async () => ({ accountClass }),
     attachOwnerSessionForDocument: async (response, request) => {
       const pathname = new URL(request.url).pathname;
       bootstrappedPaths.push(pathname);
@@ -142,9 +141,6 @@ async function assertCreatorSessionBootstrapBehavior() {
   assert.equal(membershipResponse.status, 302);
   assert.equal(new URL(membershipResponse.headers.get("location")).searchParams.get("page"), "creator",
     "The retired Creator Dashboard URL forwards into the shared Creator tab.");
-  creatorDashboardAvailable = true;
-  membershipResponse = await nextText("/creator-tools/");
-  assert.equal(membershipResponse.status, 200, "Existing Creator operations remain available through their preserved tools route.");
   accountClass = "admin";
   membershipResponse = await nextText("/dashboard/");
   assert.equal(membershipResponse.status, 403, "Admin remains outside the membership Dashboard hierarchy.");
@@ -154,7 +150,7 @@ async function assertCreatorSessionBootstrapBehavior() {
   assert.equal(membershipResponse.status, 302);
   assert.equal(new URL(membershipResponse.headers.get("location")).pathname, "/account.html",
     "Signed-out visitors cannot open the private Customer Membership workspace.");
-  assert.deepEqual(bootstrappedPaths, ["/creator/", "/creator-tools/"], "Creator Profile and protected Creator tools use the established identity bootstrap.");
+  assert.deepEqual(bootstrappedPaths, ["/creator/"], "Creator Profile retains its established identity bootstrap.");
 }
 
 async function assertOwnerDocumentBootstrap(attach) {
@@ -299,6 +295,7 @@ function assertHomepageIntegration() {
   assert.match(build, /data-progressive-navigation/);
   assert.match(build, /data-personal-library/);
   assert.match(redirects, /^\/ \/guest\/ 200\s*$/m, "The polished Guest homepage remains the root document.");
+  assert.ok(redirects.includes("/creator-tools /dashboard/?page=creator 301"), "Retired Creator Tools resolves to the shared Creator tab.");
   assert.doesNotMatch(guestHomepage, /data-progressive-navigation|data-homepage-library|progressive-navigation\.js/);
   const account = read("account.html");
   assert.match(account, /data-progressive-navigation/);

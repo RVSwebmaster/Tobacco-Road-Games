@@ -16,11 +16,15 @@ const pageNames = [
   "personal-information", "account-security", "purchase-history", "personal-library",
   "favorite-creators", "customer-support", "preferences", "membership-information", "trg-announcements"
 ];
-const membershipPage = dashboard.match(/<section class="customer-membership-dashboard"[\s\S]*?<\/section>\s*<\/section>/)?.[0] || "";
+const membershipPageStart = dashboard.indexOf('<section class="customer-membership-dashboard"');
+const creatorWorkspaceStart = dashboard.indexOf('<section class="customer-membership-ledger creator-tools-ledger"');
+const membershipPage = membershipPageStart >= 0 && creatorWorkspaceStart > membershipPageStart
+  ? dashboard.slice(membershipPageStart, creatorWorkspaceStart)
+  : "";
 
 assert.ok(membershipPage, "The shared Dashboard route contains the reusable Membership workspace.");
-assert.match(dashboard, /customer-membership-dashboard\.css\?v=customer-membership-dashboard4/);
-assert.match(dashboard, /customer-membership-dashboard\.js\?v=customer-membership-dashboard4/);
+assert.match(dashboard, /customer-membership-dashboard\.css\?v=customer-membership-dashboard5/);
+assert.match(dashboard, /customer-membership-dashboard\.js\?v=customer-membership-dashboard5/);
 assert.match(dashboard, /data-member-dashboard-page/);
 assert.match(dashboard, /data-member-identity-board/);
 assert.match(dashboard, /data-member-tier-badge/);
@@ -69,6 +73,20 @@ assert.match(runtime, /requestJson\("\/api\/account\/library"/);
 assert.match(runtime, /requestJson\("\/api\/account\/payment-methods"/);
 assert.match(runtime, /history\.pushState/);
 assert.match(runtime, /showWorkspace\(key, member, allowed, tabs\)/);
+assert.match(dashboard, /data-dashboard-workspace="creator"/,
+  "The Creator workspace is embedded in the shared ivory Dashboard.");
+assert.ok(dashboard.indexOf('</section>', dashboard.indexOf('data-dashboard-workspace-placeholder'))
+  < dashboard.indexOf('<section class="customer-membership-ledger creator-tools-ledger"'),
+  "The Creator workspace is a sibling page rather than nested in the future-page placeholder.");
+assert.match(dashboard, /creator-dashboard\.css\?v=creator-title-board2/);
+assert.match(builder, /renderCreatorDashboardWorkspace\(\)/,
+  "The Dashboard reuses the existing Creator workspace source.");
+assert.match(runtime, /creator-dashboard\.js\?v=20261113-draft-save-confirmation/,
+  "Existing Creator operations load inside the Dashboard workspace.");
+assert.match(runtime, /loadCreatorWorkspace\(\)/,
+  "Creator tools initialize when a member selects the Creator tab.");
+assert.doesNotMatch(dashboard, /data-creator-tools-link|Open Creator tools/,
+  "The obsolete external Creator tools link is removed.");
 assert.match(runtime, /\["creator", "premiumCreator", "founding25"\]\.includes\(member\.accountClass\)/,
   "Dashboard advertising is restricted to Creator, Premier Creator, and Founding-25 members.");
 assert.match(runtime, /querySelectorAll\("\[data-dashboard-advertising\]"\)/,
@@ -83,11 +101,12 @@ assert.match(css, /grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\)/);
 assert.match(css, /@media \(max-width: 760px\)/);
 assert.match(middleware, /dashboardTierAtLeast\(membership\.accountClass, pageTiers\[page\]\)/);
 assert.match(middleware, /isLegacyCreatorDashboard\(pathname\)/);
-assert.match(middleware, /isCreatorTools\(pathname\)/);
+assert.doesNotMatch(middleware, /isCreatorTools\(pathname\)/,
+  "The old Creator Tools route is retired rather than serving a separate managed page.");
 assert.ok(functionRoutes.include.includes("/customer-profile/*"), "Pages Functions must invoke access middleware for the Customer Profile workspace.");
 assert.ok(functionRoutes.include.includes("/dashboard/*"), "Pages Functions must protect the shared Dashboard.");
 assert.ok(functionRoutes.include.includes("/creator-dashboard/*"), "Pages Functions must intercept the retired Creator Dashboard route.");
-assert.ok(functionRoutes.include.includes("/creator-tools/*"), "Pages Functions must protect preserved Creator tools.");
+assert.ok(!functionRoutes.include.includes("/creator-tools/*"), "Retired Creator tools route is no longer served by a protected standalone page.");
 assert.match(navigation, /dashboard\.href = "\/dashboard\/"/);
 assert.match(builder, /dashboardEnabled: true/);
 assert.doesNotMatch(customerProfile, /data-customer-membership|customer-membership-dashboard/,

@@ -32,7 +32,7 @@ const GUEST_EXAMINATION_CACHE_BUST = "20261116-guest-book-examination7";
 const GUEST_EXAMINATION_STYLE_CACHE_BUST = "20261116-guest-examination-close1";
 const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261116-customer-upper-shelves1";
 const CUSTOMER_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
-const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard4";
+const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard5";
 const CUSTOMER_PLATEBOARD_CACHE_BUST = "20261125-customer-plateboard1";
 const CREATOR_PROFILE_SHELF_CACHE_BUST = "creator-profile-shelf5";
 const CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST = "creator-profile-shelf6";
@@ -151,7 +151,6 @@ function main() {
 
   buildFocusedPages(publicCatalogProducts);
   buildCreatorDashboardPage();
-  buildCreatorToolsPage();
   buildAccountPage();
   buildStaticPublicPage("support.html", "");
 
@@ -1403,7 +1402,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
     .replace("</main>", '<p id="member-profile-status" class="member-profile-visually-hidden" data-member-profile-status role="status">Checking member session…</p>\n    </main>')
     .replace(/\s*<script src="\/assets\/js\/[^\"]+"><\/script>/g, "")
     .replace(/\s*<script src="\/assets\/js\/[^\"]+" defer><\/script>/g, "")
-    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n` : ""}${profileAdvertising || dashboardAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=creator-plateboard1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=creator-plateboard1"></script>\n' : ""}</head>`)
+    .replace("</head>", `  <link rel="stylesheet" href="/assets/css/member-profile.css?v=member-profile-base1-tier-badge7">\n${creatorShelfProfile ? `  <link rel="stylesheet" href="/assets/css/creator-profile-shelf.css?v=${creatorShelfStyleCacheBust}">\n` : ""}${hasMembershipDashboard ? `  <link rel="stylesheet" href="/assets/css/customer-membership-dashboard.css?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}">\n  <link rel="stylesheet" href="/assets/css/creator-dashboard.css?v=creator-title-board2">\n` : ""}${profileAdvertising || dashboardAdvertising ? '  <link rel="stylesheet" href="/assets/css/creator-plateboard.css?v=creator-plateboard1">\n  <script type="module" src="/assets/js/creator-plateboard.js?v=creator-plateboard1"></script>\n' : ""}</head>`)
     .replace(/<\/main>\s*<\/div>/, `</main>\n      ${dashboardEnabled ? renderCustomerMembershipDashboard() + "\n    " : ""}${profileFooter}</div>`)
     .replace("</body>", [
       '  <script src="/assets/js/storefront.js?v=20261112-rendered-spines5" defer></script>',
@@ -1528,8 +1527,8 @@ function renderCustomerMembershipDashboard() {
         <section class="customer-membership-ledger customer-membership-placeholder" data-dashboard-workspace-placeholder hidden>
           <h1 data-dashboard-placeholder-heading></h1>
           <p data-dashboard-placeholder-copy></p>
-          <p data-creator-tools-link hidden><a href="/creator-tools/">Open Creator tools</a></p>
         </section>
+        ${renderCreatorDashboardWorkspace()}
       </section>`;
 }
 
@@ -1542,16 +1541,13 @@ function buildCreatorDashboardPage() {
     .replace(/^[ \t]+$/gm, ""));
 }
 
-function buildCreatorToolsPage() {
-  const creatorDashboardTemplate = fs.readFileSync(path.join(ROOT, "templates", "creator-dashboard.html"), "utf8");
+function renderCreatorDashboardWorkspace() {
+  const template = fs.readFileSync(path.join(ROOT, "templates", "creator-dashboard.html"), "utf8");
+  const main = template.match(/<main class="store-section" id="creator-dashboard">([\s\S]*?)<\/main>/)?.[1];
   const marker = "<!-- Shared approved Creator furniture is emitted by scripts/build-store.js. -->";
-  if (!creatorDashboardTemplate.includes(marker)) throw new Error("Creator tools template is missing its shared-furniture marker.");
-  writeFile("creator-tools/index.html", creatorDashboardTemplate
-    .replace(marker, renderCreatorFurniture())
-    .replace("Creator Dashboard | Tobacco Road Games", "Creator Tools | Tobacco Road Games")
-    .replace("<span\n            class=\"brand__name\"\n            >Creator Dashboard</span", "<span\n            class=\"brand__name\"\n            >Creator Tools</span")
-    .replace("id=\"creator-dashboard\"", "id=\"creator-tools\"")
-    .replace(/^[ \t]+$/gm, ""));
+  if (!main || !main.includes(marker)) throw new Error("Creator workspace source is missing its shared-furniture marker.");
+  const controls = main.slice(main.indexOf(marker) + marker.length).replace(/^[\r\n\t ]+/, "");
+  return `<section class="customer-membership-ledger creator-tools-ledger" data-dashboard-workspace="creator" hidden aria-labelledby="creator-name">\n${controls.trim()}\n        </section>`;
 }
 
 function renderCreatorFurniture() {

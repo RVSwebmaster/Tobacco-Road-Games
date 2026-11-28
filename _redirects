@@ -1,2 +1,5 @@
 / /guest/ 200
 /temp-creator/ /creator-dashboard/ 301
+/creator-tools /dashboard/?page=creator 301
+/creator-tools/ /dashboard/?page=creator 301
+/creator-tools/* /dashboard/?page=creator 301

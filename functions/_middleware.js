@@ -60,12 +60,6 @@ export async function onRequest(context) {
     const pageTiers = { membership: "customer", creator: "creator", premier: "premiumCreator", "founding-25": "founding25", owner: "owner" };
     if (!Object.hasOwn(pageTiers, page) || !dashboardTierAtLeast(membership.accountClass, pageTiers[page])) return dashboardForbidden();
   }
-  if (isCreatorTools(pathname)) {
-    const session = await getCustomerSessionFromRequest(context.request, context.env);
-    if (!session.valid) return noStoreDocument(Response.redirect(new URL("/account.html", context.request.url), 302));
-    const membership = await resolveMemberProfileAccess(context.env.TRG_ORDERS, session.user);
-    if (membership.creatorDashboardAvailable !== true) return dashboardForbidden();
-  }
   if (isPublicStorePage(pathname)) {
     const storeState = await readStoreState(context.env);
     if (storeState.available && storeState.state === "MAINTENANCE") {
@@ -96,10 +90,10 @@ export async function onRequest(context) {
 function ownerResponse(response, context) {
   return attachOwnerSessionForDocument(response, context.request, context.env);
 }
-function requestsPublicBanner(pathname,response){return pathname!=='/store/'&&!isLoginPage(pathname)&&!isCustomerMembershipDashboard(pathname)&&!isMemberDashboard(pathname)&&!isCreatorTools(pathname)&&!pathname.startsWith('/owner')&&!pathname.startsWith('/creator')&&!pathname.startsWith('/office')&&String(response.headers.get('content-type')||'').includes('text/html');}
+function requestsPublicBanner(pathname,response){return pathname!=='/store/'&&!isLoginPage(pathname)&&!isCustomerMembershipDashboard(pathname)&&!isMemberDashboard(pathname)&&!pathname.startsWith('/owner')&&!pathname.startsWith('/creator')&&!pathname.startsWith('/office')&&String(response.headers.get('content-type')||'').includes('text/html');}
 
 function shouldNeverReuseDocument(pathname) {
-  return pathname === "/" || pathname === "/index.html" || isLoginPage(pathname) || isCustomerStorefront(pathname) || isMemberDashboard(pathname) || isCreatorTools(pathname) || isCustomerMembershipDashboard(pathname) ||
+  return pathname === "/" || pathname === "/index.html" || isLoginPage(pathname) || isCustomerStorefront(pathname) || isMemberDashboard(pathname) || isCustomerMembershipDashboard(pathname) ||
     pathname === "/guest/" || pathname === "/guest/index.html" || pathname.startsWith("/creator");
 }
 
@@ -113,10 +107,6 @@ function isMemberDashboard(pathname) {
 
 function isLegacyCreatorDashboard(pathname) {
   return pathname === "/creator-dashboard" || pathname === "/creator-dashboard/" || pathname === "/creator-dashboard/index.html";
-}
-
-function isCreatorTools(pathname) {
-  return pathname === "/creator-tools" || pathname === "/creator-tools/" || pathname === "/creator-tools/index.html";
 }
 
 function dashboardTierAtLeast(accountClass, required) {

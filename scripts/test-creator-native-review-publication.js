@@ -188,9 +188,13 @@ async function main() {
   assert.match(reviewHtml, /Approve & Publish/);
   assert.match(reviewHtml, /x-csrf-token/);
   const creatorHtml = fs.readFileSync(path.join(ROOT, "creator", "index.html"), "utf8");
+  const dashboardHtml = fs.readFileSync(path.join(ROOT, "dashboard", "index.html"), "utf8");
   const creatorScript = fs.readFileSync(path.join(ROOT, "assets", "js", "creator-dashboard.js"), "utf8");
-  assert.match(creatorHtml, /id="creator-edit-form"/);
-  assert.match(creatorHtml, /Save changes privately, then publish them when ready/);
+  assert.match(dashboardHtml, /id="creator-edit-form"/,
+    "Creator listing controls live inside the shared Dashboard Creator tab.");
+  assert.match(dashboardHtml, /Save changes privately, then publish them when ready/);
+  assert.doesNotMatch(creatorHtml, /id="creator-edit-form"/,
+    "Creator publishing controls stay out of the membership Profile.");
   assert.match(creatorScript, /listings\/\$\{item.id\}\/publish/);
   assert.match(creatorScript, /Shelve/);
   assert.match(creatorScript, /expectedProductRevision/);

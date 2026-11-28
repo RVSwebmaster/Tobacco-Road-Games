@@ -3,6 +3,7 @@
   if (!root) return;
   const status = root.querySelector("[data-membership-status]");
   let csrfToken = "";
+  let creatorWorkspaceLoading = false;
   const setText = (selector, value, fallback = "Unavailable") => {
     const node = root.querySelector(selector);
     if (node) node.textContent = value || fallback;
@@ -94,19 +95,34 @@
       else link.removeAttribute("aria-current");
     });
     const membershipPage = pageKey === "membership";
-    const ledger = root.querySelector('[data-dashboard-workspace="membership"]');
+    const hasWorkspace = pageKey === "membership" || pageKey === "creator";
+    for (const workspace of root.querySelectorAll("[data-dashboard-workspace]")) {
+      workspace.hidden = workspace.dataset.dashboardWorkspace !== pageKey;
+    }
     const placeholder = root.querySelector("[data-dashboard-workspace-placeholder]");
-    if (ledger) ledger.hidden = !membershipPage;
-    if (placeholder) placeholder.hidden = membershipPage;
-    if (placeholder && !membershipPage) {
+    if (placeholder) placeholder.hidden = hasWorkspace;
+    if (placeholder && !hasWorkspace) {
       const page = allowed.find(([key]) => key === pageKey);
       const heading = placeholder.querySelector("[data-dashboard-placeholder-heading]");
       const copy = placeholder.querySelector("[data-dashboard-placeholder-copy]");
       if (heading) heading.textContent = page?.[1] || "Dashboard";
       if (copy) copy.textContent = `${page?.[1] || "This"} workspace will be added in a later membership Dashboard layer.`;
-      const creatorToolsLink = placeholder.querySelector("[data-creator-tools-link]");
-      if (creatorToolsLink) creatorToolsLink.hidden = !(pageKey === "creator" && member.creatorDashboardAvailable === true);
     }
+    if (pageKey === "creator") loadCreatorWorkspace();
+  }
+
+  function loadCreatorWorkspace() {
+    if (creatorWorkspaceLoading || document.querySelector('script[data-creator-dashboard-runtime]')) return;
+    creatorWorkspaceLoading = true;
+    const script = document.createElement("script");
+    script.src = "/assets/js/creator-dashboard.js?v=20261113-draft-save-confirmation";
+    script.dataset.creatorDashboardRuntime = "";
+    script.addEventListener("error", () => {
+      const creatorStatus = root.querySelector("#creator-status");
+      if (creatorStatus) creatorStatus.textContent = "Creator management could not be loaded. Refresh the Dashboard to try again.";
+      creatorWorkspaceLoading = false;
+    }, { once: true });
+    document.body.append(script);
   }
 
   async function loadPaymentMethods(returned = false) {
