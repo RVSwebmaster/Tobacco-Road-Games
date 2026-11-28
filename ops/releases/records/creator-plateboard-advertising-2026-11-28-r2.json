@@ -1,0 +1,287 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "creator-plateboard-advertising-2026-11-28-r2",
+  "releaseSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+  "releaseBranch": "release/creator-plateboard-advertising-2026-11-28-r2",
+  "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+  "releaseManifest": {
+    "schemaVersion": 1,
+    "releaseId": "creator-plateboard-advertising-2026-11-28-r2",
+    "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+    "releaseBranch": "release/creator-plateboard-advertising-2026-11-28-r2",
+    "commitMessage": "Fix generated Creator advertising dashboard",
+    "createdAt": "2026-11-28T22:03:38.706Z",
+    "buildCommand": "npm run release:build -- --ref 28d729ed48a3c515b3692c3acd7851bd5c167a7d --release-branch release/creator-plateboard-advertising-2026-11-28-r2 --release-id creator-plateboard-advertising-2026-11-28-r2 --migration creator-plateboard-advertising-083",
+    "pipelinePolicySha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+    "lineage": {
+      "mainSha": "6d1f4e4013b6aa3a77e7e183a8d0877d51b4e61a",
+      "developmentSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+      "developmentDescendsFromMain": true,
+      "candidateDescendsFromDevelopment": true,
+      "exception": null
+    },
+    "pagesFileCount": 262,
+    "sourceOutputSha256": "d17b62f1a409c71f56d2e8a1235ec4639a14826c3363344af04110e896dc9e0b",
+    "pagesOutputSha256": "7e72e30a5a394be411ea5893cbad0bc4b085a13fe05cc367b8b81b5b4e2da5cf",
+    "criticalAssets": {
+      "index.html": "86ee2707a0cb3ef0d0df014c08e6a472fdda7a2e688973792e35aea8a441c880",
+      "guest/index.html": "78b939545e020441e8757a292376538fb777afd88e71325657cf39f5c1d2d561",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "932d2d62043ff04e074a52ea5112e996893cbaacfe442ee7cdc27a3fc3349105",
+      "customer-profile/index.html": "786b4a8544eb297dc78e43a7060a3cdab82c82c8b7444c5107d2683eb3b03cac",
+      "dashboard/index.html": "bf285bd931d84774a8ca475df6ae00d768caf45d537e87c9fb7e914763d33f3a",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "1397c84f3e625f6f3c0c05813db0d24226b4c29521bd9f0567302b1b0ea9e29e",
+      "creator/index.html": "af4fd3a7caea316999dd3991d6422dc82cfa21bf86a60b0e314a270d071d76d6",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "173de552a8f03b01fb86c2e1aee1e5284db0992e1a8984aeddace4750b667b80"
+    },
+    "functionsSourceSha256": "a97f79b00c5b58a3cd66efecb542de277cb93fa3d5662d6edd5ff7dabef68b87",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "migrations": [
+      {
+        "id": "creator-plateboard-advertising-083",
+        "file": "ops/releases/creator-plateboard-advertising-083/creator-plateboard-advertising-083.sql",
+        "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
+        "databaseBinding": "TRG_ORDERS",
+        "databaseIds": {
+          "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+          "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+        },
+        "baseline": "Production D1 remains at numbered migration 072 with focused overlay migrations 081 and 082 applied; deferred numbered migrations 073–079 remain unapplied.",
+        "preconditions": {
+          "numberedSchemaVersion": 72,
+          "tables": [
+            "marketplace_creators",
+            "advertising_audit"
+          ],
+          "effect": "Create one empty focused ad table and its owner, schedule, and one-open-submission indexes; preserve all existing ads, rotations, purchases, and member data."
+        },
+        "postconditions": {
+          "tables": [
+            "creator_plateboard_ads"
+          ],
+          "indexes": [
+            "idx_creator_plateboard_ads_owner",
+            "idx_creator_plateboard_ads_schedule",
+            "idx_creator_plateboard_ads_one_open_submission"
+          ],
+          "triggers": [],
+          "creator_plateboard_adsColumns": [
+            "id",
+            "creator_id",
+            "replaces_ad_id",
+            "alt_text",
+            "original_filename",
+            "normalized_filename",
+            "content_type",
+            "width",
+            "height",
+            "size_bytes",
+            "staging_key",
+            "public_object_key",
+            "state",
+            "created_at",
+            "updated_at",
+            "submitted_at",
+            "validated_at",
+            "removed_at"
+          ]
+        }
+      }
+    ],
+    "artifact": {
+      "sourceRoot": ".wrangler/release-pipeline/creator-plateboard-advertising-2026-11-28-r2/source",
+      "pagesOutput": ".wrangler/release-pipeline/creator-plateboard-advertising-2026-11-28-r2/source/.wrangler/release-pages-output"
+    },
+    "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e"
+  },
+  "build": {
+    "createdAt": "2026-11-28T22:03:38.706Z",
+    "buildCommand": "npm run release:build -- --ref 28d729ed48a3c515b3692c3acd7851bd5c167a7d --release-branch release/creator-plateboard-advertising-2026-11-28-r2 --release-id creator-plateboard-advertising-2026-11-28-r2 --migration creator-plateboard-advertising-083",
+    "pagesFileCount": 262,
+    "pagesOutputSha256": "7e72e30a5a394be411ea5893cbad0bc4b085a13fe05cc367b8b81b5b4e2da5cf",
+    "functionsSourceSha256": "a97f79b00c5b58a3cd66efecb542de277cb93fa3d5662d6edd5ff7dabef68b87",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "criticalAssets": {
+      "index.html": "86ee2707a0cb3ef0d0df014c08e6a472fdda7a2e688973792e35aea8a441c880",
+      "guest/index.html": "78b939545e020441e8757a292376538fb777afd88e71325657cf39f5c1d2d561",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "932d2d62043ff04e074a52ea5112e996893cbaacfe442ee7cdc27a3fc3349105",
+      "customer-profile/index.html": "786b4a8544eb297dc78e43a7060a3cdab82c82c8b7444c5107d2683eb3b03cac",
+      "dashboard/index.html": "bf285bd931d84774a8ca475df6ae00d768caf45d537e87c9fb7e914763d33f3a",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "1397c84f3e625f6f3c0c05813db0d24226b4c29521bd9f0567302b1b0ea9e29e",
+      "creator/index.html": "af4fd3a7caea316999dd3991d6422dc82cfa21bf86a60b0e314a270d071d76d6",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "173de552a8f03b01fb86c2e1aee1e5284db0992e1a8984aeddace4750b667b80"
+    }
+  },
+  "preview": {
+    "target": "preview",
+    "projectName": "tobacco-road-games-acceptance",
+    "deploymentId": "12eee2c0-52da-4134-be9b-ef865c341d57",
+    "deploymentUrl": "https://12eee2c0.tobacco-road-games-acceptance.pages.dev",
+    "deploymentEnvironment": "Preview",
+    "branch": "acceptance",
+    "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+    "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+    "sourceOutputSha256": "d17b62f1a409c71f56d2e8a1235ec4639a14826c3363344af04110e896dc9e0b",
+    "staticOutputSha256": "7e72e30a5a394be411ea5893cbad0bc4b085a13fe05cc367b8b81b5b4e2da5cf",
+    "verifiedAt": "2026-11-28T22:04:56.185Z",
+    "ownerApproval": {
+      "approved": true,
+      "approvedBy": "RV",
+      "approvedAt": "2026-11-28T22:05:13.119Z",
+      "projectName": "tobacco-road-games-acceptance",
+      "deploymentId": "12eee2c0-52da-4134-be9b-ef865c341d57",
+      "previewUrl": "https://12eee2c0.tobacco-road-games-acceptance.pages.dev",
+      "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+      "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e"
+    }
+  },
+  "staging": {
+    "target": "staging",
+    "projectName": "tobacco-road-games-staging",
+    "deploymentId": "4728ac9b-4a01-4db4-b08c-bc0ccdad0da5",
+    "deploymentUrl": "https://4728ac9b.tobacco-road-games-staging.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "staging",
+    "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+    "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+    "sourceOutputSha256": "d17b62f1a409c71f56d2e8a1235ec4639a14826c3363344af04110e896dc9e0b",
+    "staticOutputSha256": "7e72e30a5a394be411ea5893cbad0bc4b085a13fe05cc367b8b81b5b4e2da5cf",
+    "verifiedAt": "2026-11-28T22:06:28.920Z",
+    "verification": {
+      "passed": true,
+      "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+      "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+      "deploymentId": "4728ac9b-4a01-4db4-b08c-bc0ccdad0da5",
+      "deploymentUrl": "https://4728ac9b.tobacco-road-games-staging.pages.dev",
+      "verifiedAt": "2026-11-28T22:06:43.565Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    }
+  },
+  "production": {
+    "target": "production",
+    "projectName": "tobacco-road-games",
+    "deploymentId": "65b45530-322f-41cd-a099-6f2e76996c38",
+    "deploymentUrl": "https://65b45530.tobacco-road-games.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "main",
+    "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+    "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+    "sourceOutputSha256": "d17b62f1a409c71f56d2e8a1235ec4639a14826c3363344af04110e896dc9e0b",
+    "staticOutputSha256": "7e72e30a5a394be411ea5893cbad0bc4b085a13fe05cc367b8b81b5b4e2da5cf",
+    "verifiedAt": "2026-11-28T22:07:46.438Z",
+    "verification": {
+      "target": "production",
+      "passed": true,
+      "commitSha": "28d729ed48a3c515b3692c3acd7851bd5c167a7d",
+      "manifestSha256": "b8f97a683a04a7feb20309c2a0ddb7707a39664f4da044bc2fd90eab8e3faf2e",
+      "verifiedAt": "2026-11-28T22:08:00.941Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    },
+    "rollbackDeployment": {
+      "deploymentId": "2a4edf82-ca3d-4a79-9e52-7d2aafbb1e2f",
+      "deploymentUrl": "https://2a4edf82.tobacco-road-games.pages.dev",
+      "branch": "main",
+      "environment": "Production",
+      "source": "6d1f4e4",
+      "capturedAt": "2026-11-28T22:07:10.4621283Z"
+    }
+  },
+  "migrations": [
+    {
+      "id": "creator-plateboard-advertising-083",
+      "file": "ops/releases/creator-plateboard-advertising-083/creator-plateboard-advertising-083.sql",
+      "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlay migrations 081 and 082 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "preconditions": {
+        "numberedSchemaVersion": 72,
+        "tables": [
+          "marketplace_creators",
+          "advertising_audit"
+        ],
+        "effect": "Create one empty focused ad table and its owner, schedule, and one-open-submission indexes; preserve all existing ads, rotations, purchases, and member data."
+      },
+      "postconditions": {
+        "tables": [
+          "creator_plateboard_ads"
+        ],
+        "indexes": [
+          "idx_creator_plateboard_ads_owner",
+          "idx_creator_plateboard_ads_schedule",
+          "idx_creator_plateboard_ads_one_open_submission"
+        ],
+        "triggers": [],
+        "creator_plateboard_adsColumns": [
+          "id",
+          "creator_id",
+          "replaces_ad_id",
+          "alt_text",
+          "original_filename",
+          "normalized_filename",
+          "content_type",
+          "width",
+          "height",
+          "size_bytes",
+          "staging_key",
+          "public_object_key",
+          "state",
+          "created_at",
+          "updated_at",
+          "submitted_at",
+          "validated_at",
+          "removed_at"
+        ]
+      },
+      "appliedTo": {
+        "staging": {
+          "id": "creator-plateboard-advertising-083",
+          "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
+          "databaseId": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "outcome": "already-present",
+          "postconditionsVerified": true
+        },
+        "production": {
+          "id": "creator-plateboard-advertising-083",
+          "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
+          "databaseId": "7e2cd675-a6f1-4fac-bbc9-03485a806c26",
+          "outcome": "already-present",
+          "postconditionsVerified": true
+        }
+      }
+    }
+  ],
+  "completedAt": "2026-11-28T22:08:11.949Z"
+}
