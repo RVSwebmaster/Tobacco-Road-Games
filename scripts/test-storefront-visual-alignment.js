@@ -344,8 +344,8 @@ assert.deepEqual(sumoTags(bricContext.first), sumoTags(bricShelves[0]), "The bui
 assert.equal(sumoTags(bricContext.second).length, 0, "The build must not add the figure to other shelves.");
 assert.equal(sumoTags(guestPage).length, 0, "The Guest Storefront must not render the sumo figurine.");
 assert.match(guestPage, /class="bb1-posting-wall" data-creator-plateboard data-interval-seconds="60"/);
-assert.match(guestPage, /\/assets\/js\/creator-plateboard\.js\?v=creator-plateboard1/);
-assert.match(guestPage, /\/assets\/css\/creator-plateboard\.css\?v=creator-plateboard1/);
+assert.match(guestPage, /\/assets\/js\/creator-plateboard\.js\?v=20261128-complete-artwork1/);
+assert.match(guestPage, /\/assets\/css\/creator-plateboard\.css\?v=20261128-complete-artwork1/);
 assert.equal((guestPage.match(/<article class="bb1-poster /g) || []).length, 3, "Removing the Guest figurine must preserve all three advertising panels.");
 assert.doesNotMatch(guestPage, /data-curio-shelf="bric-a-brac-1"|data-curio-status/, "The Guest Storefront must not leave an empty curio placeholder.");
 assert.equal(sumoTags(customerPage).length, 0, "The Customer Storefront must not render the sumo figurine.");

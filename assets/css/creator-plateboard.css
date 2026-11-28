@@ -41,6 +41,17 @@
   color: #f4e5c0;
 }
 
+.bb1-posting-wall[data-creator-plateboard] .bb1-poster--complete-artwork {
+  background: #161310;
+}
+
+.bb1-posting-wall[data-creator-plateboard] .bb1-poster--complete-artwork .bb1-poster__art {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+
 @keyframes creator-plateboard-traverse {
   from { left: -25%; }
   to { left: 100%; }

@@ -13,6 +13,7 @@
     "test:storefront-themes": "node scripts/test-storefront-shelf-themes.js",
     "test:storefront-visual": "node scripts/test-storefront-visual-alignment.js",
     "test:creator-plateboard": "node scripts/test-creator-plateboard.js",
+    "test:creator-plateboard-advertising": "node scripts/test-creator-plateboard-advertising.js",
     "test:storefront-heroes": "node scripts/test-storefront-hero-books.js",
     "test:guest-landing": "node scripts/test-guest-landing-page.js",
     "test:guest-bookshelf-baseline": "node scripts/test-guest-bookshelf-baseline.js",

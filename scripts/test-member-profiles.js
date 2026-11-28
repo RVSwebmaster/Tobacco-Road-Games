@@ -84,8 +84,8 @@ assert.ok(customerPlateboard, "Customer Profile must include the Creator platebo
 assert.equal(customerPlateboard.replace(/\r\n/g, "\n"), guestPlateboard.replace(/\r\n/g, "\n"), "Customer Profile must reuse the existing plateboard component markup.");
 assert.ok(customerOutsideMarquee, "Customer Profile must include the existing outside advertiser carousel.");
 assert.equal(customerOutsideMarquee.replace(/\s+/g, " ").trim(), guestOutsideMarquee.replace(/\s+/g, " ").trim(), "Customer Profile must reuse the existing outside advertiser carousel markup.");
-assert.match(customerProfile, /creator-plateboard\.js\?v=creator-plateboard1/);
-assert.match(customerProfile, /creator-plateboard\.css\?v=creator-plateboard1/);
+assert.match(customerProfile, /creator-plateboard\.js\?v=20261128-complete-artwork1/);
+assert.match(customerProfile, /creator-plateboard\.css\?v=20261128-complete-artwork1/);
 assert.doesNotMatch(customerProfile, /data-sponsor-marquee|sponsor-marquee\.js/, "Customer Profile must use the approved Storefront outside advertiser carousel.");
 assert.ok(customerMain.indexOf("data-fixed-cabinet") < customerMain.indexOf("data-creator-plateboard"), "Creator plateboard follows the Top Shelf cabinet.");
 assert.ok(customerMain.indexOf("data-creator-plateboard") < customerMain.indexOf("class=\"storefront-ad-marquee\""), "Outside advertiser carousel follows the Creator plateboard.");
@@ -98,8 +98,8 @@ for (const index of [1, 2, 3]) {
   const outsideMarquee = main.match(/<aside class="storefront-ad-marquee"[\s\S]*?<\/aside>/)?.[0] || "";
   assert.equal(plateboard.replace(/\r\n/g, "\n"), customerPlateboard.replace(/\r\n/g, "\n"), `${route} reuses the approved Customer Profile plateboard markup.`);
   assert.equal(outsideMarquee.replace(/\s+/g, " ").trim(), customerOutsideMarquee.replace(/\s+/g, " ").trim(), `${route} reuses the approved outside carousel markup.`);
-  assert.match(page, /creator-plateboard\.js\?v=creator-plateboard1/);
-  assert.match(page, /creator-plateboard\.css\?v=creator-plateboard1/);
+  assert.match(page, /creator-plateboard\.js\?v=20261128-complete-artwork1/);
+  assert.match(page, /creator-plateboard\.css\?v=20261128-complete-artwork1/);
   assert.ok(main.indexOf("data-fixed-cabinet") < main.indexOf("data-creator-plateboard"), `${route} places Creator advertising under Top Shelf.`);
   assert.ok(main.indexOf("data-creator-plateboard") < main.indexOf("class=\"storefront-ad-marquee\""), `${route} places the outside carousel beneath the plateboard.`);
   assert.ok(main.indexOf("class=\"storefront-ad-marquee\"") < main.indexOf("data-member-profile-status"), `${route} keeps remaining Profile content after both displays.`);

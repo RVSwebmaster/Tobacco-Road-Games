@@ -37,7 +37,7 @@ const helperUrl = pathToFileURL(path.join(root, "functions/_lib/creator-plateboa
   const database = {
     prepare(sql) {
       capturedSql = sql;
-      return { all: async () => ({ results: [{ creatorId: "creator-a", adKey: 1, destinationUrl: null, title: "Creator advertisement" }] }) };
+      return { all: async () => ({ results: /a\.creator_id creatorId/.test(sql) ? [] : [{ creatorId: "creator-a", adKey: 1, destinationUrl: null, title: "Creator advertisement" }] }) };
     }
   };
   const ads = await getCreatorPlateboardAds(database);

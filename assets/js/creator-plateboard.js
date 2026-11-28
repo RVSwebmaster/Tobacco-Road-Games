@@ -127,6 +127,7 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
     poster.className = `bb1-poster bb1-poster--${theme} bb1-poster--scheduled`;
     poster.dataset.creatorId = item.creatorId;
     poster.dataset.appearance = String(item.appearance);
+    if (ad.completeArtwork) poster.classList.add("bb1-poster--complete-artwork");
     poster.style.setProperty("--plateboard-transit-duration", `${transitMs}ms`);
 
     const elapsed = Math.max(0, now - item.startsAtMs);
@@ -150,6 +151,12 @@ import { buildCreatorPlateboardSchedule } from "./creator-plateboard-schedule.mj
     art.loading = "eager";
     art.decoding = "async";
     art.draggable = false;
+
+    if (ad.completeArtwork) {
+      link.append(art);
+      poster.append(link);
+      return poster;
+    }
 
     const copy = document.createElement("div");
     copy.className = "bb1-poster__copy";

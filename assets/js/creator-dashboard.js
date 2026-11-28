@@ -72,6 +72,10 @@
     if (!currentCreatorId)
       throw new Error("No authorized Creator identity is available.");
     renderCreatorSelector(identities);
+    document.querySelector("#creator-advertising").hidden = false;
+    loadPlateboardAdvertising().catch((error) => {
+      document.querySelector("#creator-plateboard-ad-summary").textContent = error.message;
+    });
     const summary = await api("overview"),
       [profileData, finance, operations, preferred, closure] =
       await Promise.all([
@@ -196,6 +200,106 @@
     control.hidden = identities.length < 2;
     rememberSelectedCreator(currentCreatorId);
   }
+  async function loadPlateboardAdvertising() {
+    const response = await fetch(creatorApiUrl("plateboard-advertising"), {
+      credentials: "same-origin",
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload?.error?.message || "Creator advertising is unavailable.");
+    const summary = document.querySelector("#creator-plateboard-ad-summary"),
+      schedule = document.querySelector("#creator-plateboard-ad-schedule"),
+      list = document.querySelector("#creator-plateboard-ad-list");
+    summary.textContent = `Two free appearances per UTC day · current rotation interval ${payload.intervalSeconds} seconds${payload.capacityExceeded ? " · daily rotation capacity is currently exceeded" : ""}.`;
+    schedule.replaceChildren();
+    if (!payload.schedule.length) {
+      const note = document.createElement("p");
+      note.textContent = "Your two daily appearance times will appear here after an advertisement is approved.";
+      schedule.append(note);
+    } else {
+      for (const item of payload.schedule) {
+        const line = document.createElement("p");
+        line.textContent = `Appearance ${item.appearance}: ${new Date(item.startsAt).toLocaleString(undefined, { timeZone: "UTC", timeZoneName: "short" })}`;
+        schedule.append(line);
+      }
+    }
+    list.replaceChildren(...payload.ads.map((ad) => {
+      const card = document.createElement("article"), heading = document.createElement("h4"),
+        state = document.createElement("p"), preview = document.createElement("img");
+      card.className = "creator-plateboard-ad-item";
+      heading.textContent = ad.original_filename;
+      state.textContent = `Status: ${ad.state}${ad.submitted_at ? ` · submitted ${new Date(ad.submitted_at).toLocaleString()}` : ""}${ad.validated_at && ad.state !== "approved" ? ` · reviewed ${new Date(ad.validated_at).toLocaleString()}` : ""}`;
+      preview.src = ad.previewUrl;
+      preview.alt = ad.alt_text;
+      preview.className = "creator-plateboard-ad-thumb";
+      preview.hidden = !["draft", "pending", "approved"].includes(ad.state);
+      card.append(heading, state, preview);
+      if (["draft", "pending", "approved"].includes(ad.state)) {
+        const remove = document.createElement("button");
+        remove.type = "button"; remove.className = "button button--secondary";
+        remove.textContent = ad.state === "approved" ? "Remove from rotation" : "Withdraw advertisement";
+        remove.addEventListener("click", () => removePlateboardAd(ad.id));
+        card.append(remove);
+      }
+      if (ad.state === "rejected") {
+        const note = document.createElement("p"); note.textContent = "This advertisement was not approved. Upload a revised image to submit again."; card.append(note);
+      }
+      return card;
+    }));
+    const activeDraft = payload.ads.find((ad) => ad.state === "draft");
+    document.querySelector("#creator-plateboard-ad-submit").hidden = !activeDraft;
+    document.querySelector("#creator-plateboard-ad-submit").dataset.adId = activeDraft?.id || "";
+    const awaitingReview = payload.ads.some((ad) => ad.state === "pending");
+    plateboardFile.disabled = awaitingReview;
+    plateboardForm.querySelector('button[type="submit"]').disabled = awaitingReview;
+    if (awaitingReview) document.querySelector("#creator-plateboard-ad-form-status").textContent = "An advertisement is awaiting approval. Withdraw it from review before uploading a replacement.";
+  }
+  async function submitPlateboardAd(adId) {
+    const output = document.querySelector("#creator-plateboard-ad-form-status");
+    try {
+      const response = await fetch(creatorApiUrl("plateboard-advertising"), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ action: "submit", adId }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error?.message || "Could not submit advertisement.");
+      output.textContent = "Submitted for approval.";
+      await loadPlateboardAdvertising();
+    } catch (error) { output.textContent = error.message; }
+  }
+  async function removePlateboardAd(adId) {
+    const output = document.querySelector("#creator-plateboard-ad-form-status");
+    try {
+      const response = await fetch(creatorApiUrl("plateboard-advertising"), { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-csrf-token": csrf }, body: JSON.stringify({ action: "remove", adId }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error?.message || "Could not remove advertisement.");
+      output.textContent = "Advertisement removed from review or rotation.";
+      await loadPlateboardAdvertising();
+    } catch (error) { output.textContent = error.message; }
+  }
+  const plateboardForm = document.querySelector("#creator-plateboard-ad-form"),
+    plateboardFile = plateboardForm.elements.file,
+    plateboardPreview = document.querySelector("#creator-plateboard-ad-preview"),
+    plateboardPreviewImage = document.querySelector("#creator-plateboard-ad-preview-image");
+  plateboardFile.addEventListener("change", () => {
+    const file = plateboardFile.files?.[0];
+    document.querySelector("#creator-plateboard-ad-submit").hidden = true;
+    if (!file) { plateboardPreview.hidden = true; return; }
+    if (file.size > 2 * 1024 * 1024) { document.querySelector("#creator-plateboard-ad-form-status").textContent = "Maximum file size is 2 MB."; return; }
+    plateboardPreviewImage.src = URL.createObjectURL(file);
+    plateboardPreview.hidden = false;
+  });
+  plateboardForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const output = document.querySelector("#creator-plateboard-ad-form-status");
+    try {
+      const response = await fetch(creatorApiUrl("plateboard-advertising"), { method: "POST", credentials: "same-origin", headers: { "x-csrf-token": csrf }, body: new FormData(plateboardForm) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error?.message || "Upload failed.");
+      plateboardPreviewImage.src = payload.previewUrl;
+      plateboardPreview.hidden = false;
+      output.textContent = "Uploaded privately. Review the plate preview, then submit it for approval.";
+      plateboardForm.reset();
+      await loadPlateboardAdvertising();
+    } catch (error) { output.textContent = error.message; }
+  });
+  document.querySelector("#creator-plateboard-ad-submit").addEventListener("click", (event) => submitPlateboardAd(event.currentTarget.dataset.adId));
   document
     .querySelector("#creator-identity-selector")
     .addEventListener("change", (event) => {

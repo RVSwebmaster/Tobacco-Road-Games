@@ -89,6 +89,25 @@
         "customer_stripe_accountsColumns": ["user_id", "stripe_customer_reference", "created_at", "updated_at"],
         "customer_payment_portal_configurationsColumns": ["stripe_mode", "configuration_reference", "created_at", "updated_at"]
       }
+    },
+    {
+      "id": "creator-plateboard-advertising-083",
+      "file": "ops/releases/creator-plateboard-advertising-083/creator-plateboard-advertising-083.sql",
+      "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlay migrations 081 and 082 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "purpose": "Add isolated Creator-supplied complete-artwork plateboard advertisements with private draft/review storage states and an approval-only public feed.",
+      "databaseBinding": "TRG_ORDERS",
+      "preconditions": {
+        "numberedSchemaVersion": 72,
+        "tables": ["marketplace_creators", "advertising_audit"],
+        "effect": "Create one empty focused ad table and its owner, schedule, and one-open-submission indexes; preserve all existing ads, rotations, purchases, and member data."
+      },
+      "postconditions": {
+        "tables": ["creator_plateboard_ads"],
+        "indexes": ["idx_creator_plateboard_ads_owner", "idx_creator_plateboard_ads_schedule", "idx_creator_plateboard_ads_one_open_submission"],
+        "triggers": [],
+        "creator_plateboard_adsColumns": ["id", "creator_id", "replaces_ad_id", "alt_text", "original_filename", "normalized_filename", "content_type", "width", "height", "size_bytes", "staging_key", "public_object_key", "state", "created_at", "updated_at", "submitted_at", "validated_at", "removed_at"]
+      }
     }
   ]
 }
