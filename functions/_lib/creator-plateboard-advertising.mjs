@@ -216,7 +216,7 @@ function inspectPng(bytes) {
 
 function inspectJpeg(bytes) {
   let offset = 2, dimensions = null, hasScan = false;
-  while (offset + 4 <= bytes.length) {
+  while (offset + 2 <= bytes.length) {
     if (bytes[offset] !== 0xff) return null;
     while (bytes[offset] === 0xff) offset++;
     const marker = bytes[offset++];
@@ -254,7 +254,7 @@ function inspectJpeg(bytes) {
 function inspectWebp(bytes) {
   let offset = 12, dimensions = null;
   while (offset + 8 <= bytes.length) {
-    const type = ascii(bytes, offset, offset + 4), length = readU32(bytes, offset + 4), start = offset + 8;
+    const type = ascii(bytes, offset, offset + 4), length = readU32le(bytes, offset + 4), start = offset + 8;
     if (length > bytes.length - start) return null;
     if (type === "ANIM" || type === "ANMF") return null;
     if (type === "VP8X") {
@@ -284,6 +284,7 @@ function auditStatement(database, { creatorId, adId, actorId, actorType = "creat
 }
 
 function readU32(bytes, offset) { return bytes[offset] * 0x1000000 + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3]; }
+function readU32le(bytes, offset) { return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24); }
 function readU24le(bytes, offset) { return bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16); }
 function readU16le(bytes, offset) { return bytes[offset] | (bytes[offset + 1] << 8); }
 function ascii(bytes, start, end) { return String.fromCharCode(...bytes.subarray(start, end)); }

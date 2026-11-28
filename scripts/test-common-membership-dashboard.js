@@ -43,8 +43,8 @@ assert.ok(dashboard.indexOf("data-creator-plateboard") < dashboard.indexOf('clas
   "The external advertiser carousel immediately follows the Creator plateboard.");
 assert.ok(dashboard.indexOf('class="storefront-ad-marquee"') < dashboard.indexOf('data-customer-membership'),
   "Both advertising displays remain above and outside the tabbed Dashboard workspace.");
-assert.match(dashboard, /creator-plateboard\.css\?v=creator-plateboard1/);
-assert.match(dashboard, /creator-plateboard\.js\?v=creator-plateboard1/);
+assert.match(dashboard, /creator-plateboard\.css\?v=20261128-complete-artwork1/);
+assert.match(dashboard, /creator-plateboard\.js\?v=20261128-complete-artwork1/);
 assert.match(membershipPage, /data-dashboard-tab="membership"/);
 assert.equal((membershipPage.match(/aria-current="page"/g) || []).length, 1, "Membership is the sole server-rendered default tab before tier state loads.");
 for (const section of pageNames) assert.match(membershipPage, new RegExp(`id="${section}"`), `Missing Customer Membership section ${section}.`);
@@ -75,10 +75,14 @@ assert.match(runtime, /history\.pushState/);
 assert.match(runtime, /showWorkspace\(key, member, allowed, tabs\)/);
 assert.match(dashboard, /data-dashboard-workspace="creator"/,
   "The Creator workspace is embedded in the shared ivory Dashboard.");
+assert.match(dashboard, /id="creator-plateboard-ad-form"/,
+  "The generated shared Dashboard includes Creator advertising management from the Creator workspace source.");
+assert.match(dashboard, /1200 × 300 pixels[\s\S]*?Static artwork only/,
+  "The generated Creator Dashboard displays the complete plateboard ad submission requirements.");
 assert.ok(dashboard.indexOf('</section>', dashboard.indexOf('data-dashboard-workspace-placeholder'))
   < dashboard.indexOf('<section class="customer-membership-ledger creator-tools-ledger"'),
   "The Creator workspace is a sibling page rather than nested in the future-page placeholder.");
-assert.match(dashboard, /creator-dashboard\.css\?v=creator-title-board2/);
+assert.match(dashboard, /creator-dashboard\.css\?v=20261128-plateboard-advertising/);
 assert.match(builder, /renderCreatorDashboardWorkspace\(\)/,
   "The Dashboard reuses the existing Creator workspace source.");
 assert.match(runtime, /creator-dashboard\.js\?v=20261113-draft-save-confirmation/,
