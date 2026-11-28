@@ -7,6 +7,7 @@ const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
 const dashboard = read("dashboard/index.html");
 const customerProfile = read("customer-profile/index.html");
 const runtime = read("assets/js/customer-membership-dashboard.js");
+const creatorRuntime = read("assets/js/creator-dashboard.js");
 const css = read("assets/css/customer-membership-dashboard.css");
 const middleware = read("functions/_middleware.js");
 const navigation = read("assets/js/progressive-navigation.js");
@@ -85,10 +86,12 @@ assert.ok(dashboard.indexOf('</section>', dashboard.indexOf('data-dashboard-work
 assert.match(dashboard, /creator-dashboard\.css\?v=20261128-plateboard-advertising/);
 assert.match(builder, /renderCreatorDashboardWorkspace\(\)/,
   "The Dashboard reuses the existing Creator workspace source.");
-assert.match(runtime, /creator-dashboard\.js\?v=20261113-draft-save-confirmation/,
+assert.match(runtime, /creator-dashboard\.js\?v=20261128-plateboard-eligibility1/,
   "Existing Creator operations load inside the Dashboard workspace.");
 assert.match(runtime, /loadCreatorWorkspace\(\)/,
   "Creator tools initialize when a member selects the Creator tab.");
+assert.match(creatorRuntime, /#creator-plateboard-ad-form input, #creator-plateboard-ad-form button, #creator-plateboard-ad-submit[\s\S]*?control\.disabled = true/,
+  "Creator advertising controls are disabled when the server rejects an ineligible identity.");
 assert.doesNotMatch(dashboard, /data-creator-tools-link|Open Creator tools/,
   "The obsolete external Creator tools link is removed.");
 assert.match(runtime, /\["creator", "premiumCreator", "founding25"\]\.includes\(member\.accountClass\)/,

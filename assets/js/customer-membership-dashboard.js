@@ -115,7 +115,7 @@
     if (creatorWorkspaceLoading || document.querySelector('script[data-creator-dashboard-runtime]')) return;
     creatorWorkspaceLoading = true;
     const script = document.createElement("script");
-    script.src = "/assets/js/creator-dashboard.js?v=20261113-draft-save-confirmation";
+    script.src = "/assets/js/creator-dashboard.js?v=20261128-plateboard-eligibility1";
     script.dataset.creatorDashboardRuntime = "";
     script.addEventListener("error", () => {
       const creatorStatus = root.querySelector("#creator-status");

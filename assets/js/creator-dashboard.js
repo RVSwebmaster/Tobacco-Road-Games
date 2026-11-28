@@ -75,6 +75,7 @@
     document.querySelector("#creator-advertising").hidden = false;
     loadPlateboardAdvertising().catch((error) => {
       document.querySelector("#creator-plateboard-ad-summary").textContent = error.message;
+      document.querySelectorAll("#creator-plateboard-ad-form input, #creator-plateboard-ad-form button, #creator-plateboard-ad-submit").forEach((control) => { control.disabled = true; });
     });
     const summary = await api("overview"),
       [profileData, finance, operations, preferred, closure] =
