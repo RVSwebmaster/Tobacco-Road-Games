@@ -44,6 +44,8 @@ function memoryBucket() {
   const helper = await import(pathToFileURL(path.join(root, "functions/_lib/creator-plateboard-advertising.mjs")).href);
   const feedHelper = await import(pathToFileURL(path.join(root, "functions/_lib/creator-plateboard.mjs")).href);
   const ownerHelper = await import(pathToFileURL(path.join(root, "functions/_lib/advertising-owner.mjs")).href);
+  const mediaSource = fs.readFileSync(path.join(root, "functions/creator-ad-media/[id].js"));
+  const mediaRoute = await import(`data:text/javascript;base64,${mediaSource.toString("base64")}`);
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON; CREATE TABLE marketplace_creators(id TEXT PRIMARY KEY, display_name TEXT, marketplace_status TEXT); CREATE TABLE creator_memberships(user_id TEXT, creator_id TEXT, permission TEXT); CREATE TABLE advertising_audit(id INTEGER PRIMARY KEY AUTOINCREMENT, creator_id TEXT, creative_id TEXT, actor_type TEXT NOT NULL, actor_id TEXT NOT NULL, action TEXT NOT NULL, context_json TEXT NOT NULL, created_at TEXT NOT NULL); CREATE TABLE creator_ad_creatives(id TEXT, creator_id TEXT, listing_id TEXT, alt_text TEXT, original_filename TEXT, normalized_filename TEXT, content_type TEXT, public_object_key TEXT, validation_state TEXT, validated_at TEXT, created_at TEXT); CREATE TABLE creator_listings(id TEXT, creator_id TEXT, lifecycle_state TEXT, publication_state TEXT, inactivity_state TEXT, owner_review_hold INTEGER, public_product_slug TEXT, source_product_slug TEXT, title TEXT); CREATE TABLE marketplace_ads(id TEXT, pool TEXT, sponsor_name TEXT, title TEXT, alt_text TEXT, creative_url TEXT, destination_url TEXT, status TEXT, approval_state TEXT, starts_at TEXT, ends_at TEXT, allocation_weight INTEGER, created_at TEXT, updated_at TEXT);");
   db.exec(migration);
@@ -72,6 +74,8 @@ function memoryBucket() {
   ads = await feedHelper.getCreatorPlateboardAds(database);
   assert.equal(ads.length, 0, "pending review is absent from the public plateboard feed");
   assert.equal(db.prepare("SELECT state FROM creator_plateboard_ads WHERE id=?").get(uploaded.id).state, "pending");
+  const publicImage = () => mediaRoute.onRequestGet({ env: { TRG_ORDERS: database, TRG_PRODUCTS: bucket }, params: { id: uploaded.id } });
+  assert.equal((await publicImage()).status, 404, "pending artwork is private");
 
   const ownerResponse = await ownerHelper.handleAdvertisingOwner(new Request("https://trg.test/owner/api/advertising", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "approve_plateboard_ad", adId: uploaded.id }) }), { TRG_ORDERS: database, TRG_PRODUCTS: bucket }, { nowMs: Date.UTC(2026, 10, 28) });
   assert.equal(ownerResponse.status, 200, "Owner moderation endpoint accepts the pending advertisement");
@@ -79,6 +83,9 @@ function memoryBucket() {
   assert.equal(ads.length, 1, "approved ad enters the existing feed");
   assert.equal(ads[0].completeArtwork, 1, "approved finished artwork suppresses generated text overlays");
   assert.equal(ads[0].creativeUrl, `/creator-ad-media/${uploaded.id}`);
+  const published = await publicImage();
+  assert.equal(published.status, 200);
+  assert.deepEqual(Buffer.from(await published.arrayBuffer()), image);
   const schedule = (await helper.getCreatorPlateboardAdvertising(database, creator.id, { CREATOR_PLATEBOARD_ENTRY_INTERVAL_SECONDS: "60" }, { nowMs: Date.UTC(2026, 10, 28) })).schedule;
   assert.equal(schedule.length, 2);
   assert.equal(new Date(schedule[1].startsAt) - new Date(schedule[0].startsAt), 12 * 60 * 60 * 1000);

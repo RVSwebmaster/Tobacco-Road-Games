@@ -15,6 +15,7 @@
     "/dashboard/*",
     "/product-assets/*",
     "/ad-media/*",
+    "/creator-ad-media/*",
     "/api/catalog",
     "/api/homepage-shelves",
     "/api/curios",
