@@ -378,8 +378,8 @@
           link.className = "guest-product-preview-link";
           link.href = product.fullUrl;
           link.dataset.guestProductPreview = JSON.stringify(product);
+          link.dataset.storefrontProductLink = "true";
           book.removeAttribute("aria-hidden");
-          link.setAttribute("aria-haspopup", "dialog");
           link.setAttribute("aria-label", `Preview ${product.title}`);
           book.append(link);
         });
