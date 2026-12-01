@@ -261,9 +261,12 @@
     dialog.querySelector("[data-guest-preview-description]").textContent = product.description;
     const summary = dialog.querySelector("[data-guest-preview-summary]");
     summary.href = product.fullUrl;
-    summary.setAttribute("aria-expanded", "false");
-    summary.setAttribute("aria-label", `Show information for ${product.title}`);
-    dialog.classList.add(COVER_ONLY_CLASS);
+    const storefrontLink = book.dataset.storefrontProductLink === "true";
+    summary.setAttribute("aria-expanded", storefrontLink ? "true" : "false");
+    summary.setAttribute("aria-label", storefrontLink
+      ? `Open ${product.title} full product profile`
+      : `Show information for ${product.title}`);
+    dialog.classList.toggle(COVER_ONLY_CLASS, !storefrontLink);
     dialog.showModal();
     summary.focus();
   }
@@ -279,7 +282,6 @@
   function bindBooks() {
     books = Array.from(page.querySelectorAll("[data-guest-product-preview]"));
     books.forEach((book) => {
-      if (book.dataset.storefrontProductLink === "true") return;
       if (book.dataset.guestPreviewBound === "true") return;
       book.dataset.guestPreviewBound = "true";
       if (book.classList.contains("guest-open-rules-real-book") && (["/", "/guest/", "/customer", "/customer/", "/creator", "/creator/"].includes(window.location.pathname) || page.matches("[data-member-profile-page]"))) {
