@@ -28,9 +28,9 @@ const PROGRESSIVE_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
 const STOREFRONT_STYLES_CACHE_BUST = "20261116-open-rules-spine-title-fit2";
 const PROFILE_STOREFRONT_STYLES_CACHE_BUST = "20261125-profile-plateboard-cache1";
 const OPEN_RULES_LIBRARY_CACHE_BUST = "shared-open-rules6";
-const GUEST_EXAMINATION_CACHE_BUST = "20261201-shelf-book-examination1";
+const GUEST_EXAMINATION_CACHE_BUST = "20261201-open-rules-examination-global2";
 const GUEST_EXAMINATION_STYLE_CACHE_BUST = "20261116-guest-examination-close1";
-const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261201-shelf-book-examination1";
+const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261201-open-rules-examination-global2";
 const CUSTOMER_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
 const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard5";
 const CUSTOMER_PLATEBOARD_CACHE_BUST = "20261125-customer-plateboard1";
@@ -1410,7 +1410,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
       '  <script src="/assets/js/open-rules-library.js?v=shared-open-rules6" defer></script>',
       '  <script src="/assets/js/homepage-shelves.js?v=20261201-creator-shelf1" defer></script>',
       '  <script src="/assets/js/member-profile-library.js?v=member-profile-base1" defer></script>',
-      '  <script src="/assets/js/guest-product-preview.js?v=20261201-shelf-book-examination1" defer></script>',
+      '  <script src="/assets/js/guest-product-preview.js?v=20261201-open-rules-examination-global2" defer></script>',
       `  <script src="/assets/js/member-identity-board.js?v=member-identity-board1-tier-badge${canonicalPath === "/admin-profile/" ? "1" : "3"}" defer></script>`,
       ...(hasMembershipDashboard ? [`  <script src="/assets/js/account-profile-editor.js?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}" defer></script>`, `  <script src="/assets/js/customer-membership-dashboard.js?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}" defer></script>`] : []),
       ...(creatorShelfProfile ? [`  <script src="/assets/js/creator-profile-catalog-layout.js?v=${CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST}" defer></script>`, `  <script src="/assets/js/creator-profile-shelf.js?v=${creatorShelfRendererCacheBust}" defer></script>`] : []),

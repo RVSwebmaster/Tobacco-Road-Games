@@ -6471,7 +6471,7 @@ a.shop-wall-hero-book:focus-visible,
 .shop-wall-stock-spine:hover,
 .shop-wall-hero-book--stock:hover {
   transform: perspective(700px) translateY(-10px) translateZ(28px) scale(1.06);
-  filter: brightness(1.12) drop-shadow(5px 8px 6px #160b0699) !important;
+  filter: drop-shadow(0 10px 8px rgba(10, 5, 2, .62)) !important;
   z-index: 3;
 }
 a.shop-wall-hero-book:focus-visible,

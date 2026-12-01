@@ -18,10 +18,12 @@
     state.closeButton?.removeEventListener("click", state.closeButtonHandler);
     state.closeButton?.remove();
     window.removeEventListener("resize", state.positionCloseButton);
-    state.placeholder.replaceWith(state.book);
-    state.book.setAttribute("aria-expanded", "false");
-    state.book.setAttribute("aria-label", state.originalLabel);
-    if (focus) state.book.focus({ preventScroll: true });
+    const restoredBook = state.originalBook || state.book;
+    state.placeholder.replaceWith(restoredBook);
+    if (state.book !== restoredBook) state.book.remove();
+    restoredBook.setAttribute("aria-expanded", "false");
+    restoredBook.setAttribute("aria-label", state.originalLabel);
+    if (focus) restoredBook.focus({ preventScroll: true });
     if (activeOpenRulesExamination === state) activeOpenRulesExamination = null;
   }
 
@@ -71,14 +73,40 @@
     if (activeOpenRulesExamination?.book === book) return;
     if (activeOpenRulesExamination) restoreOpenRulesBook();
 
-    const rect = book.getBoundingClientRect();
-    const product = book.querySelector(".homepage-open-rules-book__product");
+    const originalBook = book;
+    const rect = originalBook.getBoundingClientRect();
+    let product = book.querySelector(".homepage-open-rules-book__product");
+    if (!product && book.dataset.storefrontProductLink === "true" && window.TRGOpenRulesLibrary) {
+      let payload;
+      try { payload = JSON.parse(book.dataset.guestProductPreview || "null"); } catch {}
+      if (payload) {
+        book = window.TRGOpenRulesLibrary.createOpenRulesShelfBook(payload, 0, Math.max(12, rect.width));
+        book.classList.add("guest-open-rules-real-book");
+        book.dataset.creatorExaminationProxy = "true";
+        book.dataset.storefrontProductLink = "true";
+        book.addEventListener("click", (event) => {
+          if (activeOpenRulesExamination?.book !== book || activeOpenRulesExamination.phase !== "ready") event.preventDefault();
+        });
+        book.addEventListener("keydown", (event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          const state = activeOpenRulesExamination;
+          if (state?.book !== book || state.phase !== "ready") {
+            event.preventDefault();
+          } else if (event.key === " ") {
+            event.preventDefault();
+            window.location.assign(book.href);
+          }
+        });
+        product = book.querySelector(".homepage-open-rules-book__product");
+      }
+    }
+    if (!product) return;
     const placeholder = document.createElement("span");
     placeholder.className = "guest-open-rules-examination-placeholder";
     placeholder.setAttribute("aria-hidden", "true");
     placeholder.style.width = `${rect.width}px`;
     placeholder.style.height = `${rect.height}px`;
-    book.before(placeholder);
+    originalBook.replaceWith(placeholder);
 
     const faceHeight = rect.height;
     const cover = product.querySelector(".product-book__front img");
@@ -88,7 +116,7 @@
     const availableWidth = Math.max(1, window.innerWidth - 32);
     const availableHeight = Math.max(1, window.innerHeight - 96);
     const scale = Math.min(2.5, availableWidth / faceWidth, availableHeight / faceHeight);
-    const originalLabel = book.getAttribute("aria-label") || book.title;
+    const originalLabel = originalBook.getAttribute("aria-label") || originalBook.title;
     const originalProductWidth = product.style.width;
     const title = book.title.split(" — ")[0];
     const closeButton = document.createElement("button");
@@ -99,7 +127,7 @@
     closeButton.title = "Return book to shelf";
     closeButton.textContent = "×";
     closeButton.hidden = true;
-    const state = { book, product, placeholder, originalLabel, originalFaceWidth, originalProductWidth, closeButton, phase: "traveling" };
+    const state = { book, originalBook, product, placeholder, originalLabel, originalFaceWidth, originalProductWidth, closeButton, phase: "traveling" };
     state.closeButtonHandler = (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -285,6 +313,10 @@
       if (book.dataset.guestPreviewBound === "true") return;
       book.dataset.guestPreviewBound = "true";
       if (book.classList.contains("guest-open-rules-real-book") && (["/", "/guest/", "/customer", "/customer/", "/creator", "/creator/"].includes(window.location.pathname) || page.matches("[data-member-profile-page]"))) {
+        bindOpenRulesExamination(book);
+        return;
+      }
+      if (book.dataset.storefrontProductLink === "true") {
         bindOpenRulesExamination(book);
         return;
       }
