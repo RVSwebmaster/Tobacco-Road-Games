@@ -155,6 +155,10 @@ async function main() {
   assert.deepEqual(publicState.products.map(item => item.id), ["shelf-product-0"],
     "Only selected, published, listed, purchase-eligible products are visible to visitors.");
   assert.equal(publicState.products[0].coverUrl, "/product-assets/shelf-product-0/cover.webp");
+  assert.equal(publicState.products[0].priceLabel, "$5.00");
+  const { getHomepageShelves } = await load("functions/_lib/homepage-shelves.mjs");
+  const readNewReleases = async () => (await getHomepageShelves(db, { nowMs: NOW_MS })).shelves.newThisWeek.products;
+  assert.deepEqual((await readNewReleases()).map(product => product.id), ["shelf-product-0"]);
   assert.deepEqual(publicState.catalog.map(item => item.id), ["shelf-product-0", "shelf-product-1", "shelf-product-2", "shelf-product-3", "shelf-product-4", "shelf-product-5"],
     "Visitors see every available published product, including unshelved products, and no unlisted products.");
   assert.equal(publicState.catalog[0].shelved, true);
@@ -187,6 +191,11 @@ async function main() {
   response = await creatorOperations.handleCreatorRequest(new Request("https://example.com/api/creator/profile-shelf"), {}, options);
   assert.equal(response.status, 401, "Signed-out visitors cannot access private shelf management.");
 
+  const clear = await creatorOperations.handleCreatorRequest(creatorRequest(CREATOR_A, "profile-shelf", { productIds: [] }), env, options);
+  assert.equal(clear.status, 200);
+  assert.deepEqual(await readNewReleases(), []);
+  assert.equal((await catalog.getProductById(db, "shelf-product-0")).listingVisibility, "listed");
+
   const profilePage = fs.readFileSync(path.join(__dirname, "..", "authors", "rv-sawyer", "index.html"), "utf8");
   assert.match(profilePage, /data-public-creator-catalog="rv-sawyer"/);
   assert.match(profilePage, /data-public-creator-shelf="rv-sawyer"[^>]*data-member-creator-shelf/);
@@ -197,7 +206,7 @@ async function main() {
     assert.match(page, /data-member-creator-info/);
   }
   assert.match(creatorPage, /creator-profile-shelf\.css\?v=creator-profile-shelf6/, "The Creator Profile requests the refreshed test-label styling.");
-  assert.match(creatorPage, /creator-profile-shelf\.js\?v=creator-profile-shelf7/, "The Creator Profile requests the refreshed title-card renderer.");
+  assert.match(creatorPage, /creator-profile-shelf\.js\?v=20261201-creator-shelf-price1/, "The Creator Profile requests the refreshed title-card renderer.");
   assert.match(creatorPage, /data-member-creator-shelf data-creator-profile-tier="creator"/, "The test labels are scoped to the standard Creator membership page.");
 
   raw.close();

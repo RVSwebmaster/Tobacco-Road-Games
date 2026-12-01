@@ -126,7 +126,7 @@ export async function publishCreatorListing(database, bucket, input) {
   };
   const nextRevision = input.expectedRevision + 1;
   const existing = await database.prepare("SELECT * FROM marketplace_products WHERE creator_listing_id=? OR id=?").bind(listing.id, metadata.id).first();
-  if (existing) productInput.listingVisibility = input.listingVisibility || existing.listingVisibility || "unlisted";
+  if (existing) productInput.listingVisibility = input.listingVisibility || existing.storefront_visibility || "unlisted";
   if (existing && (existing.id !== metadata.id || existing.slug !== metadata.slug || existing.creator_id !== listing.creator_id || existing.creator_listing_id !== listing.id)) {
     throw new CreatorReviewError("product_conflict", "The existing native product identity does not match this Creator listing.", 409);
   }

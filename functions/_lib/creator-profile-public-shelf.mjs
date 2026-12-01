@@ -1,5 +1,6 @@
 import { getApprovedPublicProductsByIds, publicProduct } from "./public-product-catalog.mjs";
 import { listProducts } from "./product-catalog-d1.mjs";
+import { formatPublicPrice } from "./public-storefront.mjs";
 
 export async function handlePublicCreatorShelfRequest(request, env) {
   const slug = new URL(request.url).searchParams.get("creatorSlug") || "";
@@ -17,7 +18,8 @@ export async function handlePublicCreatorShelfRequest(request, env) {
       JOIN marketplace_products p ON p.id=s.product_id
       LEFT JOIN creator_listings cl ON cl.id=p.creator_listing_id
       WHERE c.slug=? AND c.marketplace_status='approved' AND c.registration_status='active' AND c.closure_state='active'
-        AND (cl.id IS NULL OR (cl.owner_review_hold=0 AND cl.inactivity_state<>'inactive'))
+        AND (p.creator_listing_id IS NULL OR (cl.creator_id=p.creator_id AND cl.lifecycle_state='active'
+          AND cl.publication_state='published' AND cl.owner_review_hold=0 AND cl.inactivity_state<>'inactive'))
       ORDER BY s.position,s.product_id`).bind(slug).all();
     const ids = (selectionRows.results || []).map(row => String(row.product_id));
     const selectedProducts = await getApprovedPublicProductsByIds(env.TRG_ORDERS, ids);
@@ -50,7 +52,7 @@ export async function handlePublicCreatorShelfRequest(request, env) {
         longBio: String(creator.long_bio || ""),
         personalMessage: ""
       },
-      products: eligibleShelf,
+      products: eligibleShelf.map(product => ({ ...product, priceLabel: formatPublicPrice(product) })),
       catalog
     }, 200, "public, max-age=60, s-maxage=60");
   } catch (error) {

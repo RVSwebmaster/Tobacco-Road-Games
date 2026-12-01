@@ -23,19 +23,20 @@ const HOMEPAGE_NEWS_PREVIEW = [];
 const NEWS_CHYRON_CACHE_BUST = "20261024-news-feed1";
 const SHELF_CURIO_CACHE_BUST = "20261002-shelf-curios1";
 const GUEST_FEATURE_CACHE_BUST = "20261116-open-rules-master-shelf2";
-const HOMEPAGE_SHELVES_CACHE_BUST = "20261116-open-rules-master-shelf4";
+const HOMEPAGE_SHELVES_CACHE_BUST = "20261201-creator-shelf1";
 const PROGRESSIVE_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
 const STOREFRONT_STYLES_CACHE_BUST = "20261116-open-rules-spine-title-fit2";
 const PROFILE_STOREFRONT_STYLES_CACHE_BUST = "20261125-profile-plateboard-cache1";
 const OPEN_RULES_LIBRARY_CACHE_BUST = "shared-open-rules6";
-const GUEST_EXAMINATION_CACHE_BUST = "20261116-guest-book-examination7";
+const GUEST_EXAMINATION_CACHE_BUST = "20261201-creator-product-links1";
 const GUEST_EXAMINATION_STYLE_CACHE_BUST = "20261116-guest-examination-close1";
-const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261116-customer-upper-shelves1";
+const CUSTOMER_UPPER_SHELVES_CACHE_BUST = "20261201-creator-product-links1";
 const CUSTOMER_NAV_CACHE_BUST = "membership-navigation-cf2eb9a";
 const CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST = "customer-membership-dashboard5";
 const CUSTOMER_PLATEBOARD_CACHE_BUST = "20261125-customer-plateboard1";
 const CREATOR_PROFILE_SHELF_CACHE_BUST = "creator-profile-shelf5";
 const CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST = "creator-profile-shelf6";
+const CREATOR_PROFILE_RENDERER_CACHE_BUST = "20261201-creator-shelf-price1";
 const SITE_NAME = "Tobacco Road Games";
 const STORE_TITLE = "Tobacco Road Games Store";
 const SUPPORT_URL = "/support.html";
@@ -1357,7 +1358,7 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
     throw new Error("Member Profile generation requires the rendered Guest page.");
   }
   const creatorShelfStyleCacheBust = canonicalPath === "/creator/" ? "creator-profile-shelf6" : CREATOR_PROFILE_SHELF_CACHE_BUST;
-  const creatorShelfRendererCacheBust = canonicalPath === "/creator/" ? "creator-profile-shelf7" : CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST;
+  const creatorShelfRendererCacheBust = CREATOR_PROFILE_RENDERER_CACHE_BUST;
   const hasMembershipDashboard = dashboardEnabled;
   const dashboardAdvertising = dashboardEnabled;
   const mainPattern = /<main id="top"[^>]*>[\s\S]*?<\/main>/;
@@ -1407,9 +1408,9 @@ function renderMemberProfilePage(guestLandingPage, { canonicalPath = "/member-pr
     .replace("</body>", [
       '  <script src="/assets/js/storefront.js?v=20261112-rendered-spines5" defer></script>',
       '  <script src="/assets/js/open-rules-library.js?v=shared-open-rules6" defer></script>',
-      '  <script src="/assets/js/homepage-shelves.js?v=creator-open-rules7" defer></script>',
+      '  <script src="/assets/js/homepage-shelves.js?v=20261201-creator-shelf1" defer></script>',
       '  <script src="/assets/js/member-profile-library.js?v=member-profile-base1" defer></script>',
-      '  <script src="/assets/js/guest-product-preview.js?v=creator-identity-library1" defer></script>',
+      '  <script src="/assets/js/guest-product-preview.js?v=20261201-creator-product-links1" defer></script>',
       `  <script src="/assets/js/member-identity-board.js?v=member-identity-board1-tier-badge${canonicalPath === "/admin-profile/" ? "1" : "3"}" defer></script>`,
       ...(hasMembershipDashboard ? [`  <script src="/assets/js/account-profile-editor.js?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}" defer></script>`, `  <script src="/assets/js/customer-membership-dashboard.js?v=${CUSTOMER_MEMBERSHIP_DASHBOARD_CACHE_BUST}" defer></script>`] : []),
       ...(creatorShelfProfile ? [`  <script src="/assets/js/creator-profile-catalog-layout.js?v=${CREATOR_PROFILE_CATALOG_LAYOUT_CACHE_BUST}" defer></script>`, `  <script src="/assets/js/creator-profile-shelf.js?v=${creatorShelfRendererCacheBust}" defer></script>`] : []),
@@ -2536,7 +2537,7 @@ function renderAuthorProfilePage(author) {
     description: author.shortBio || `Meet ${author.name} at Tobacco Road Games.`,
     canonicalPath: author.url,
     currentNav: "authors",
-    extraScripts: ["/assets/js/creator-reputation.js", "/assets/js/discovery-labels.js", `/assets/js/creator-profile-catalog-layout.js?v=${CREATOR_PROFILE_SHELF_CACHE_BUST}`, `/assets/js/creator-profile-shelf.js?v=${CREATOR_PROFILE_SHELF_CACHE_BUST}`],
+    extraScripts: ["/assets/js/creator-reputation.js", "/assets/js/discovery-labels.js", `/assets/js/creator-profile-catalog-layout.js?v=${CREATOR_PROFILE_SHELF_CACHE_BUST}`, `/assets/js/creator-profile-shelf.js?v=${CREATOR_PROFILE_RENDERER_CACHE_BUST}`],
     extraStyles: [`/assets/css/creator-profile-shelf.css?v=${CREATOR_PROFILE_SHELF_CACHE_BUST}`],
     structuredData: [
       renderBreadcrumbSchema([

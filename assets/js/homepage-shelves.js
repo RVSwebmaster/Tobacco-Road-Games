@@ -7,6 +7,7 @@
   });
 
   const openRules = window.TRGOpenRulesLibrary;
+  const originalProducts = new WeakMap();
 
   function createSpine(product) {
     const link = document.createElement("a");
@@ -15,9 +16,10 @@
     link.dataset.productCard = "true";
     link.dataset.slug = product.slug;
     link.dataset.productId = product.id || product.slug;
-    link.dataset.guestProductPreview = previewPayload(product);
+    link.dataset.storefrontProductLink = "true";
+    link.dataset.guestProductPreview = JSON.stringify(product);
     link.setAttribute("aria-label", `Open ${product.title} product page`);
-    link.title = product.title;
+    link.title = [product.title, product.creator, product.priceLabel].filter(Boolean).join(" · ");
     const label = document.createElement("span");
     label.setAttribute("aria-hidden", "true");
     label.textContent = product.title;
@@ -32,9 +34,10 @@
     link.dataset.productCard = "true";
     link.dataset.slug = product.slug;
     link.dataset.productId = product.id || product.slug;
-    link.dataset.guestProductPreview = previewPayload(product);
+    link.dataset.storefrontProductLink = "true";
+    link.dataset.guestProductPreview = JSON.stringify(product);
     link.setAttribute("aria-label", `Open ${product.title} product page`);
-    link.title = product.title;
+    link.title = [product.title, product.creator, product.priceLabel].filter(Boolean).join(" · ");
     const image = document.createElement("img");
     image.src = product.cover || "/assets/tobacco-road-games-logo.png";
     image.alt = `${product.title} cover`;
@@ -145,7 +148,7 @@
     const bay = headingId ? document.querySelector(`[aria-labelledby="${headingId}"]`) : null;
     if (!bay) return false;
     bay.hidden = payload.visible === false;
-    if (payload.visible === false || !payload.managed) return true;
+    if (payload.visible === false || (!payload.managed && !originalProducts.has(bay))) return true;
     const row = bay.querySelector(".shop-wall-product-row--hero");
     const heroBay = row?.querySelector(".shop-wall-hero-bay");
     const leftRun = row?.querySelector('[data-spine-run="left"]');
@@ -155,7 +158,8 @@
     const nativeProducts = Array.isArray(payload.products) ? payload.products : [];
     const nativeSlugs = new Set(nativeProducts.map((product) => product.slug));
     const suppressedSlugs = new Set(Array.isArray(payload.suppressedSlugs) ? payload.suppressedSlugs : []);
-    const legacyProducts = readExistingProducts(row).filter((product) =>
+    if (!originalProducts.has(bay)) originalProducts.set(bay, readExistingProducts(row));
+    const legacyProducts = originalProducts.get(bay).filter((product) =>
       !nativeSlugs.has(product.slug) && !suppressedSlugs.has(product.slug));
     const products = [...nativeProducts, ...legacyProducts].slice(0, 43);
     heroBay.replaceChildren(products[0] ? createHero(products[0]) : createStockHero());

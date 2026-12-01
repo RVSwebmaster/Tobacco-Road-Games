@@ -8,9 +8,11 @@ import {
 import {
   getApprovedPublicProductById,
   getApprovedPublicProductsByIds,
-  getApprovedPublicProductBySlug
+  getApprovedPublicProductBySlug,
+  publicProduct
 } from "./public-product-catalog.mjs";
-import { getProductById, listProducts } from "./product-catalog-d1.mjs";
+import { fromRow, getProductById, listProducts } from "./product-catalog-d1.mjs";
+import { formatPublicPrice } from "./public-storefront.mjs";
 
 export const HOMEPAGE_BEST_SELLER_WINDOW_DAYS = 30;
 export const HOMEPAGE_BEST_SELLER_LIMIT = 43;
@@ -48,6 +50,7 @@ export async function getHomepageShelves(database, options = {}) {
   const configurationRecord = await loadConfiguration(database, options.configuration);
   const configuration = configurationRecord.configuration;
   const candidates = await getHomepageCandidateSets(database, {
+    shelfConfiguration: configuration.shelves,
     catalog: options.catalog,
     limit,
     nowMs,
@@ -132,27 +135,34 @@ export async function getHomepageCandidateSets(database, options = {}) {
   const nowMs = Number.isFinite(options.nowMs) ? Number(options.nowMs) : Date.now();
   const windowDays = positiveInteger(options.windowDays, HOMEPAGE_BEST_SELLER_WINDOW_DAYS);
   const limit = positiveInteger(options.limit, HOMEPAGE_BEST_SELLER_LIMIT);
-  const all = compatibilityCatalog
-    ? compatibilityCatalog.filter(isHomepageEligible).map(toHomepageProduct)
+  const { all, unshelved } = compatibilityCatalog
+    ? { all: compatibilityCatalog.filter(isHomepageEligible).map(toHomepageProduct), unshelved: new Set() }
     : await listApprovedHomepageProducts(database);
+  const releaseCutoff = nowMs - HOMEPAGE_NEW_RELEASE_WINDOW_DAYS * 86400000;
+  // The Owner editor sees all eligible candidates. Automatic storefront rows
+  // follow the Creator's saved display choices after marketplace publication.
+  const automaticPool = all.filter(product => !unshelved.has(product.id));
+  const shelves = options.shelfConfiguration;
+  const newPool = shelves && !shelves.newThisWeek.managed ? automaticPool : all;
+  const freePool = shelves && !shelves.freePwyw.managed ? automaticPool : all;
   const bestSellers = await getBestSellerProducts(database, {
-    all,
+    all: shelves && !shelves.bestSellers.managed ? automaticPool : all,
     compatibilityCatalog,
     limit,
     nowMs,
+    unshelved: shelves && !shelves.bestSellers.managed ? unshelved : new Set(),
     windowDays
   });
-  const releaseCutoff = nowMs - HOMEPAGE_NEW_RELEASE_WINDOW_DAYS * 86400000;
-  const newThisWeek = all.filter((product) => {
+  const newThisWeek = newPool.filter((product) => {
     const stamp = releaseTimestamp(product);
     return Number.isFinite(stamp) && stamp >= releaseCutoff && stamp <= nowMs;
   }).sort((a, b) => releaseTimestamp(b) - releaseTimestamp(a) || a.slug.localeCompare(b.slug));
-  const freePwyw = all.filter((product) => ["free", "pwyw"].includes(product.pricingModel));
+  const freePwyw = freePool.filter((product) => ["free", "pwyw"].includes(product.pricingModel));
   const openRulesLibrary = compatibilityCatalog
     ? all.filter((product) => product.metadata?.openRulesEligible === true)
     : await listApprovedOpenRulesProducts(database);
   return {
-    all: all.slice(0, 1000),
+    all: (shelves && !shelves.featuredCreator.managed ? automaticPool : all).slice(0, 1000),
     bestSellers: bestSellers.slice(0, limit),
     freePwyw: freePwyw.slice(0, HOMEPAGE_SHELF_CAPACITY),
     openRulesLibrary: openRulesLibrary.slice(0, 1000),
@@ -174,19 +184,33 @@ async function listApprovedOpenRulesProducts(database) {
 }
 
 async function listApprovedHomepageProducts(database) {
-  const products = [];
-  for (let offset = 0; offset < 1000; offset += 200) {
-    const page = await listProducts(database, { publicationState: "published", limit: 200, offset });
-    for (const product of page) {
-      const approved = await getApprovedPublicProductById(database, product.id);
-      if (isHomepageEligible(approved)) products.push(toHomepageProduct(approved));
-    }
-    if (page.length < 200) break;
+  const { results } = await database.prepare(`SELECT p.*, c.slug AS creator_slug, c.display_name,
+      (s.product_id IS NULL AND (p.creator_listing_id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM creator_identity_ownership io JOIN users u ON u.id=io.owner_user_id
+        WHERE io.creator_id=c.id AND u.role='user'))) AS creator_unshelved
+    FROM marketplace_products p
+    JOIN marketplace_creators c ON c.id=p.creator_id
+    LEFT JOIN creator_profile_shelf_selections s ON s.creator_id=c.id AND s.product_id=p.id
+    LEFT JOIN creator_listings l ON l.id=p.creator_listing_id AND l.creator_id=c.id
+    WHERE p.publication_state='published' AND c.marketplace_status='approved'
+      AND c.registration_status='active' AND c.closure_state='active'
+      AND p.status IN ('available-direct','pay-what-you-want','free-download')
+      AND p.storefront_visibility<>'unlisted'
+      AND (p.creator_listing_id IS NULL OR (l.lifecycle_state='active' AND l.publication_state='published'
+        AND l.owner_review_hold=0 AND l.inactivity_state<>'inactive'))
+    ORDER BY p.slug LIMIT 1000`).all();
+  const all = [];
+  const unshelved = new Set();
+  for (const row of results) {
+    const product = publicProduct(fromRow(row), { slug: row.creator_slug, display_name: row.display_name });
+    if (product.purchaseAvailability === "unavailable") continue;
+    all.push(toHomepageProduct(product));
+    if (row.creator_unshelved) unshelved.add(product.id);
   }
-  return products;
+  return { all, unshelved };
 }
 
-async function getBestSellerProducts(database, { all, compatibilityCatalog, limit, nowMs, windowDays }) {
+async function getBestSellerProducts(database, { all, compatibilityCatalog, limit, nowMs, unshelved = new Set(), windowDays }) {
   const bySlug = new Map(all.map((product) => [normalizeSlug(product.slug), product]));
   const since = new Date(nowMs - windowDays * 86400000).toISOString();
   const result = await database.prepare(BEST_SELLER_SQL).bind(since, limit).all();
@@ -197,7 +221,7 @@ async function getBestSellerProducts(database, { all, compatibilityCatalog, limi
     let product = bySlug.get(normalizeSlug(row.product_slug));
     if (!product && !compatibilityCatalog) {
       const approved = await getApprovedPublicProductBySlug(database, normalizeSlug(row.product_slug));
-      if (isHomepageEligible(approved)) product = toHomepageProduct(approved);
+      if (isHomepageEligible(approved) && !unshelved.has(approved.id)) product = toHomepageProduct(approved);
     }
     if (!product) continue;
     bestSellers.push(product);
@@ -301,8 +325,7 @@ function releaseTimestamp(product) {
 }
 function publicPriceLabel(product) {
   if (product.buyMode === "preview-only" || product.status === "preview-only") return "Preview Only";
-  if (product.pricingModel === "free") return "Free Download";
-  if (product.pricingModel === "pwyw") return `Pay What You Want — ${money(product.suggestedPriceCents, product.currency)} suggested`;
+  if (product.pricingModel) return formatPublicPrice(product);
   if (Number.isSafeInteger(product.priceCents)) return money(product.priceCents, product.currency);
   return String(product.status || "Available");
 }

@@ -35,6 +35,11 @@
       .forEach(title => { title.textContent = product.title; });
     link.querySelectorAll(".bookshelf-book__author, .bookshelf-book__creator")
       .forEach(author => { author.textContent = product.creatorName || ""; });
+    if (product.priceLabel) {
+      link.title = [product.title, product.creatorName, product.priceLabel].join(" · ");
+      link.querySelectorAll(".bookshelf-book__price, .bookshelf-book__mobile-meta")
+        .forEach(price => { price.textContent = product.priceLabel; });
+    }
     link.querySelectorAll(".bookshelf-book__subtitle, .bookshelf-book__mobile-subtitle")
       .forEach(subtitle => { subtitle.textContent = product.subtitle || ""; });
     link.querySelectorAll(".bookshelf-book__cover").forEach(image => {

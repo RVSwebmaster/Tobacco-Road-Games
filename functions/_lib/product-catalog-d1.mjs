@@ -279,7 +279,7 @@ function normalize(value) {
   return product;
 }
 
-function fromRow(row) {
+export function fromRow(row) {
   if (!row) return null;
   const product = {
     id: row.id,

@@ -279,6 +279,7 @@
   function bindBooks() {
     books = Array.from(page.querySelectorAll("[data-guest-product-preview]"));
     books.forEach((book) => {
+      if (book.dataset.storefrontProductLink === "true") return;
       if (book.dataset.guestPreviewBound === "true") return;
       book.dataset.guestPreviewBound = "true";
       if (book.classList.contains("guest-open-rules-real-book") && (["/", "/guest/", "/customer", "/customer/", "/creator", "/creator/"].includes(window.location.pathname) || page.matches("[data-member-profile-page]"))) {
