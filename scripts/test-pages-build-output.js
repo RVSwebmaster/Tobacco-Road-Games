@@ -69,7 +69,7 @@ async function main() {
       "Customer-specific navigation and library hooks must not alter lower merchandising.");
     assert.match(generatedGuest, /magical-bookshelf\.js\?v=20261116-open-rules-master-shelf2/);
     assert.match(generatedGuest, /guest-landing\.css\?v=20261116-guest-examination-close1/);
-    assert.match(generatedGuest, /guest-product-preview\.js\?v=20261201-open-rules-examination-global3/);
+    assert.match(generatedGuest, /guest-product-preview\.js\?v=20261201-open-rules-examination-global4/);
     assert.doesNotMatch(generatedGuest, /data-magical-bookshelf-replay/);
     assert.ok(fs.existsSync(path.join(outputDirectory, "assets", "js", "guest-product-preview.js")), "Guest preview runtime is missing from Pages output");
     assert.ok(fs.existsSync(path.join(outputDirectory, "assets", "js", "homepage-shelves.js")), "Homepage shelf runtime is missing from Pages output");

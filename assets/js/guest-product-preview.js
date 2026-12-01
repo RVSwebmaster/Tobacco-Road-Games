@@ -80,7 +80,8 @@
       let payload;
       try { payload = JSON.parse(book.dataset.guestProductPreview || "null"); } catch {}
       if (payload) {
-        book = window.TRGOpenRulesLibrary.createOpenRulesShelfBook(payload, 0, Math.max(12, rect.width));
+        const shelfBaseWidth = Math.min(22, Math.max(11, window.innerWidth * 0.0135));
+        book = window.TRGOpenRulesLibrary.createOpenRulesShelfBook(payload, 0, shelfBaseWidth);
         book.classList.add("guest-open-rules-real-book");
         book.dataset.creatorExaminationProxy = "true";
         book.dataset.storefrontProductLink = "true";

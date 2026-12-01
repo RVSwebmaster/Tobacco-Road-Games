@@ -11,11 +11,12 @@ const builder = read("scripts/build-store.js");
 const products = JSON.parse(read("data/guest-preview-products.json"));
 
 assert.ok(products.length >= 5, "Staging preview must cover multiple shelf collections.");
-assert.match(guest, /guest-product-preview\.js\?v=20261112-cover-first-preview1/);
-assert.match(guest, /magical-bookshelf\.js\?v=20261112-cover-first-preview1/);
-assert.match(guest, /guest-landing\.css\?v=20261112-cover-first-preview1/);
-assert.match(builder, /GUEST_FEATURE_CACHE_BUST = "20261112-cover-first-preview1"/);
-assert.match(builder, /guest-product-preview\.js\?v=\$\{GUEST_FEATURE_CACHE_BUST\}/);
+assert.match(guest, /guest-product-preview\.js\?v=20261201-open-rules-examination-global4/);
+assert.match(guest, /magical-bookshelf\.js\?v=20261116-open-rules-master-shelf2/);
+assert.match(guest, /guest-landing\.css\?v=20261116-guest-examination-close1/);
+assert.match(builder, /GUEST_FEATURE_CACHE_BUST = "20261116-open-rules-master-shelf2"/);
+assert.match(builder, /GUEST_EXAMINATION_CACHE_BUST = "20261201-open-rules-examination-global4"/);
+assert.match(builder, /guest-product-preview\.js\?v=\$\{GUEST_EXAMINATION_CACHE_BUST\}/);
 assert.match(client, /showModal\(\)/);
 assert.match(client, /data-guest-preview-close/);
 assert.match(client, /event\.key === "Escape"/);
@@ -38,6 +39,7 @@ assert.match(client, /guestPreviewBound/);
 assert.match(client, /realProductLink/);
 assert.match(client, /trg:homepage-shelves-updated/);
 assert.match(client, /createElement\("a"\)/, "Shelf previews must use real anchors.");
+assert.match(client, /const shelfBaseWidth = Math\.min\(22, Math\.max\(11, window\.innerWidth \* 0\.0135\)\)/, "Marketplace shelf books must turn with the same narrow spine proportions as Open Rules books.");
 assert.match(client, /link\.href = product\.fullUrl/);
 assert.match(client, /aria-haspopup/, "Shelf books must expose link-style dialog semantics.");
 assert.match(css, /\.guest-product-preview::backdrop/);
@@ -59,7 +61,7 @@ for (const product of products) {
   assert.match(profile, /not a live catalog listing/);
 }
 assert.match(read("assets/js/guest-product-preview-profile.js"), /guest-preview-products\.json/);
-assert.equal((guest.match(/data-mock-open-rule="true"/g) || []).length, 36, "All decorative books remain present.");
+assert.equal((guest.match(/class="bookshelf-grid shop-wall-books guest-open-rules-books"/g) || []).length, 2, "Both Open Rules Library shelf rows remain present.");
 assert.doesNotMatch(guest, /data-guest-product-preview=/, "Preview records are attached by the staging-only client fixture, not hard-coded into the catalog markup.");
 assert.doesNotMatch(guest, /href="\/store\/products\//, "Decorative books must not link to nonexistent catalog products.");
 console.log("Guest product preview tests passed.");
