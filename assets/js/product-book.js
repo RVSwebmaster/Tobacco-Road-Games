@@ -101,14 +101,11 @@
     let automatic = false;
     let frame = 0;
     let lastFrame = null;
-    const eligible = media.dataset.autoRotate === "true";
-    const reducedMotion = eligible && window.matchMedia("(prefers-reduced-motion: reduce)");
-    const toggle = eligible ? document.createElement("button") : null;
-    if (toggle) {
-      toggle.type = "button";
-      toggle.className = "button button--secondary product-book__auto-toggle";
-      control.append(toggle);
-    }
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "button button--secondary product-book__auto-toggle";
+    control.append(toggle);
 
     function rotate() {
       const degrees = ((angle % 360) + 360) % 360;
@@ -118,13 +115,12 @@
       output.value = `${viewLabel(degrees)} · ${displayed}°`;
     }
     function updateToggle() {
-      if (!toggle) return;
       toggle.textContent = automatic ? "Pause rotation" : "Resume rotation";
       toggle.setAttribute("aria-label", `${automatic ? "Pause" : "Resume"} automatic rotation of ${title}`);
       book.classList.toggle("is-auto-rotating", automatic);
     }
     function advance(now) {
-      if (lastFrame !== null) angle = (angle + Math.min(100, Math.max(0, now - lastFrame)) * 360 / REVOLUTION_MS) % 360;
+      if (lastFrame !== null) angle = (angle + Math.max(0, now - lastFrame) * 360 / REVOLUTION_MS) % 360;
       lastFrame = now;
       rotate();
     }
@@ -143,7 +139,7 @@
       updateToggle();
     }
     function resume() {
-      if (!eligible || automatic || document.hidden) return;
+      if (automatic || document.hidden) return;
       automatic = true;
       lastFrame = null;
       updateToggle();
@@ -156,11 +152,9 @@
       angle = Number(slider.value);
       rotate();
     });
-    if (toggle) {
-      toggle.addEventListener("click", () => automatic ? pause() : resume());
-      reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
-      document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
-    }
+    toggle.addEventListener("click", () => automatic ? pause() : resume());
+    reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
     rotate();
     updateToggle();
 
@@ -182,7 +176,7 @@
     size();
     if (typeof ResizeObserver === "function") new ResizeObserver(size).observe(stage);
     else window.addEventListener("resize", size);
-    if (eligible && !reducedMotion.matches && !document.hidden) resume();
+    if (!reducedMotion.matches) resume();
   }
 
   function init() {

@@ -413,11 +413,9 @@ async function verifyRotation(cdp, origin, product, screenshotDirectory) {
     document.querySelector('.product-book__auto-toggle')?.textContent === 'Pause rotation'`,
   `Normal-motion book did not initialize for ${product.slug}.`);
   const initial = await evaluate(cdp, `(() => {
-    const media = document.querySelector('[data-product-book]');
     const book = document.querySelector('.product-book');
     return {
       angle: parseFloat(getComputedStyle(book).getPropertyValue('--book-angle')),
-      auto: media.dataset.autoRotate,
       front: document.querySelector('.product-book__front img')?.getAttribute('src') || '',
       back: document.querySelector('.product-book__back img')?.getAttribute('src') || '',
       spineTitle: document.querySelector('.product-book__spine-title')?.textContent || '',
@@ -427,7 +425,6 @@ async function verifyRotation(cdp, origin, product, screenshotDirectory) {
       overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth
     };
   })()`);
-  assert.equal(initial.auto, "true");
   assert.equal(initial.front, `/product-assets/${product.slug}/cover.webp`);
   assert.equal(initial.back, `/product-assets/${product.slug}/back-cover.webp`);
   assert.equal(initial.spineTitle, product.title);
