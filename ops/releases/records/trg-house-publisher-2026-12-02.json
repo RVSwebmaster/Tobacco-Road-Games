@@ -1,0 +1,247 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "trg-house-publisher-2026-12-02",
+  "releaseSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+  "releaseBranch": "release/trg-house-publisher-2026-12-02",
+  "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+  "releaseManifest": {
+    "schemaVersion": 1,
+    "releaseId": "trg-house-publisher-2026-12-02",
+    "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+    "releaseBranch": "release/trg-house-publisher-2026-12-02",
+    "commitMessage": "Add permanent TRG house publisher account",
+    "createdAt": "2026-12-02T20:10:52.142Z",
+    "buildCommand": "npm run release:build -- --ref 4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60 --release-branch release/trg-house-publisher-2026-12-02 --release-id trg-house-publisher-2026-12-02 --migration trg-house-publisher-084",
+    "pipelinePolicySha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+    "lineage": {
+      "mainSha": "f5da5f6a76e2c7fe07c973e76e03dbc219e8892f",
+      "developmentSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+      "developmentDescendsFromMain": true,
+      "candidateDescendsFromDevelopment": true,
+      "exception": null
+    },
+    "pagesFileCount": 262,
+    "sourceOutputSha256": "bff3ea75e37028144b928d5e73a51e2595ddfc4f9658d175affc565483b2950a",
+    "pagesOutputSha256": "7b1dcf746900e1c5d22c1f50cd324ab739cd34072044b22b499a35654c901e87",
+    "criticalAssets": {
+      "index.html": "66c069b62ebfba6ba3724c77eb3444201378a595ea378e5ef40e3b471a539c78",
+      "guest/index.html": "3ba60d68f279b181c88f91f520c53d87a7b8fe0f6f10950c75510744838d1414",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "760cde19160ab7c8e936522db93a4cd5a6d7c3862ad90a8d620473b677c1ebdb",
+      "customer-profile/index.html": "10542a596ab7a7d9258e4600dda03c15c1bafa8fdd5d380d93a81f73ceef4f4f",
+      "dashboard/index.html": "6c4a2a67f843e70ed4e2acbba52b749f487b912901439672f27373879cbd2777",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "614f2b86735418216d5944b73ca6ee99bdc0ee3a59d0967c54433aeb726d9b8b",
+      "creator/index.html": "0e098a0fed322e5506a37b54e2458504dbafa8e1a62fe8f86f3be8a36c6f5f89",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "bcb7900cb9a727e4212a74a6620ab2e286ae5ee8e59b462b57b65bb994d7f6f4"
+    },
+    "functionsSourceSha256": "f29932e3e86848320b5bad45f251034337929188830f719e66d4ed9ad7c932a9",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "migrations": [
+      {
+        "id": "trg-house-publisher-084",
+        "file": "ops/releases/trg-house-publisher-084/trg-house-publisher-084.sql",
+        "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
+        "databaseBinding": "TRG_ORDERS",
+        "databaseIds": {
+          "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+          "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+        },
+        "baseline": "Production D1 remains at numbered migration 072 with focused overlays 081, 082, and 083 applied; deferred numbered migrations 073–079 remain unapplied.",
+        "preconditions": {
+          "numberedSchemaVersion": 72,
+          "tables": [
+            "marketplace_creators"
+          ],
+          "effect": "Create one empty publisher revenue-policy extension table, seed the permanent Tobacco Road Games publisher row and its 100% house-revenue policy, and preserve all existing publisher and product rows."
+        },
+        "postconditions": {
+          "tables": [
+            "marketplace_publisher_revenue_policies"
+          ],
+          "indexes": [],
+          "triggers": [],
+          "marketplace_publisher_revenue_policiesColumns": [
+            "publisher_id",
+            "policy",
+            "created_at"
+          ]
+        }
+      }
+    ],
+    "artifact": {
+      "sourceRoot": ".wrangler/release-pipeline/trg-house-publisher-2026-12-02/source",
+      "pagesOutput": ".wrangler/release-pipeline/trg-house-publisher-2026-12-02/source/.wrangler/release-pages-output"
+    },
+    "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533"
+  },
+  "build": {
+    "createdAt": "2026-12-02T20:10:52.142Z",
+    "buildCommand": "npm run release:build -- --ref 4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60 --release-branch release/trg-house-publisher-2026-12-02 --release-id trg-house-publisher-2026-12-02 --migration trg-house-publisher-084",
+    "pagesFileCount": 262,
+    "pagesOutputSha256": "7b1dcf746900e1c5d22c1f50cd324ab739cd34072044b22b499a35654c901e87",
+    "functionsSourceSha256": "f29932e3e86848320b5bad45f251034337929188830f719e66d4ed9ad7c932a9",
+    "packageLockSha256": "8cad9b2af4e70752fce280a875d32cbfe74f2a66b1e876f7db78be9537ef9761",
+    "criticalAssets": {
+      "index.html": "66c069b62ebfba6ba3724c77eb3444201378a595ea378e5ef40e3b471a539c78",
+      "guest/index.html": "3ba60d68f279b181c88f91f520c53d87a7b8fe0f6f10950c75510744838d1414",
+      "account.html": "1210c0edb11277d31318cb5cab8d076bd62f05959759d4935a0380f926b0931b",
+      "customer.html": "760cde19160ab7c8e936522db93a4cd5a6d7c3862ad90a8d620473b677c1ebdb",
+      "customer-profile/index.html": "10542a596ab7a7d9258e4600dda03c15c1bafa8fdd5d380d93a81f73ceef4f4f",
+      "dashboard/index.html": "6c4a2a67f843e70ed4e2acbba52b749f487b912901439672f27373879cbd2777",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "614f2b86735418216d5944b73ca6ee99bdc0ee3a59d0967c54433aeb726d9b8b",
+      "creator/index.html": "0e098a0fed322e5506a37b54e2458504dbafa8e1a62fe8f86f3be8a36c6f5f89",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "e7a89b85582d0b8fa99f8abff3d7e10f065c0310b21d85656174eca4a15c5b9c",
+      "trg-release.json": "bcb7900cb9a727e4212a74a6620ab2e286ae5ee8e59b462b57b65bb994d7f6f4"
+    }
+  },
+  "preview": {
+    "target": "preview",
+    "projectName": "tobacco-road-games-acceptance",
+    "deploymentId": "9ce826ce-fd18-4d09-8d89-6ce7ab10758a",
+    "deploymentUrl": "https://9ce826ce.tobacco-road-games-acceptance.pages.dev",
+    "deploymentEnvironment": "Preview",
+    "branch": "acceptance",
+    "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+    "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+    "sourceOutputSha256": "bff3ea75e37028144b928d5e73a51e2595ddfc4f9658d175affc565483b2950a",
+    "staticOutputSha256": "7b1dcf746900e1c5d22c1f50cd324ab739cd34072044b22b499a35654c901e87",
+    "verifiedAt": "2026-12-02T20:12:21.481Z",
+    "ownerApproval": {
+      "approved": true,
+      "approvedBy": "RV Sawyer (explicit production instruction)",
+      "approvedAt": "2026-12-02T20:13:52.929Z",
+      "projectName": "tobacco-road-games-acceptance",
+      "deploymentId": "9ce826ce-fd18-4d09-8d89-6ce7ab10758a",
+      "previewUrl": "https://9ce826ce.tobacco-road-games-acceptance.pages.dev",
+      "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+      "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533"
+    }
+  },
+  "staging": {
+    "target": "staging",
+    "projectName": "tobacco-road-games-staging",
+    "deploymentId": "7fc067b5-365c-4e38-b469-2960c953a2ac",
+    "deploymentUrl": "https://7fc067b5.tobacco-road-games-staging.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "staging",
+    "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+    "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+    "sourceOutputSha256": "bff3ea75e37028144b928d5e73a51e2595ddfc4f9658d175affc565483b2950a",
+    "staticOutputSha256": "7b1dcf746900e1c5d22c1f50cd324ab739cd34072044b22b499a35654c901e87",
+    "verifiedAt": "2026-12-02T20:16:12.551Z",
+    "verification": {
+      "passed": true,
+      "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+      "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+      "deploymentId": "7fc067b5-365c-4e38-b469-2960c953a2ac",
+      "deploymentUrl": "https://7fc067b5.tobacco-road-games-staging.pages.dev",
+      "verifiedAt": "2026-12-02T20:16:26.542Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    }
+  },
+  "production": {
+    "target": "production",
+    "projectName": "tobacco-road-games",
+    "deploymentId": "0e6e5a5f-2cf5-4193-bf0a-f579cd1a2472",
+    "deploymentUrl": "https://0e6e5a5f.tobacco-road-games.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "main",
+    "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+    "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+    "sourceOutputSha256": "bff3ea75e37028144b928d5e73a51e2595ddfc4f9658d175affc565483b2950a",
+    "staticOutputSha256": "7b1dcf746900e1c5d22c1f50cd324ab739cd34072044b22b499a35654c901e87",
+    "verifiedAt": "2026-12-02T20:18:16.125Z",
+    "verification": {
+      "target": "production",
+      "passed": true,
+      "commitSha": "4c521ad97cfc9ba8a17a5d9e1c01aa9daeec2f60",
+      "manifestSha256": "3fb758a1ec6c566995c4b66567f43f401f1f66e0aca7c7a8d661d2802db67533",
+      "verifiedAt": "2026-12-02T20:18:30.259Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    },
+    "rollbackDeployment": {
+      "deploymentId": "89dbd4f5-ed1b-45dd-86a3-67b7eea6629e",
+      "deploymentUrl": "https://89dbd4f5.tobacco-road-games.pages.dev",
+      "branch": "main",
+      "environment": "Production",
+      "source": "f5da5f6",
+      "capturedAt": "2026-12-02T20:17:31.5596654Z"
+    }
+  },
+  "migrations": [
+    {
+      "id": "trg-house-publisher-084",
+      "file": "ops/releases/trg-house-publisher-084/trg-house-publisher-084.sql",
+      "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlays 081, 082, and 083 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "preconditions": {
+        "numberedSchemaVersion": 72,
+        "tables": [
+          "marketplace_creators"
+        ],
+        "effect": "Create one empty publisher revenue-policy extension table, seed the permanent Tobacco Road Games publisher row and its 100% house-revenue policy, and preserve all existing publisher and product rows."
+      },
+      "postconditions": {
+        "tables": [
+          "marketplace_publisher_revenue_policies"
+        ],
+        "indexes": [],
+        "triggers": [],
+        "marketplace_publisher_revenue_policiesColumns": [
+          "publisher_id",
+          "policy",
+          "created_at"
+        ]
+      },
+      "appliedTo": {
+        "staging": {
+          "id": "trg-house-publisher-084",
+          "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
+          "databaseId": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "outcome": "applied",
+          "postconditionsVerified": true
+        },
+        "production": {
+          "id": "trg-house-publisher-084",
+          "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
+          "databaseId": "7e2cd675-a6f1-4fac-bbc9-03485a806c26",
+          "outcome": "applied",
+          "postconditionsVerified": true
+        }
+      }
+    }
+  ],
+  "completedAt": "2026-12-02T20:20:09.375Z"
+}
