@@ -46,6 +46,12 @@ export async function getCreatorTier(database, creatorId, nowMs = Date.now()) {
 
 export async function resolveSalePolicy(database, { creatorId, firstPublishedAt, nowMs = Date.now() } = {}) {
   const now = new Date(nowMs).toISOString();
+  const publisher = await database.prepare(`
+    SELECT policy FROM marketplace_publisher_revenue_policies WHERE publisher_id=?
+  `).bind(String(creatorId)).first().catch(() => null);
+  if (publisher?.policy === "house") {
+    return salePolicy("admin", 0, "tobacco_road_games_house_revenue", now);
+  }
   if (Number(nowMs) < Date.parse(COMMISSION_POLICY.effectiveAt)) {
     return resolveHistoricalSalePolicy(database, { creatorId, firstPublishedAt, nowMs });
   }

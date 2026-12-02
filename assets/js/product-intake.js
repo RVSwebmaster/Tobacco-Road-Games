@@ -19,7 +19,7 @@
   try {
   const CART_BUY_MODE = "cart";
   const NATIVE_PUBLICATION_ENDPOINT = "/owner/api/catalog-publication";
-  const OWNER_CREATOR_ID = "creator-rv-sawyer";
+  const OWNER_CREATOR_ID = "creator-tobacco-road-games";
   const ALLOWED_BUY_MODES = new Set([
     "available-direct",
     "cart",

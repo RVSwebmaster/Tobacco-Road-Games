@@ -108,6 +108,25 @@
         "triggers": [],
         "creator_plateboard_adsColumns": ["id", "creator_id", "replaces_ad_id", "alt_text", "original_filename", "normalized_filename", "content_type", "width", "height", "size_bytes", "staging_key", "public_object_key", "state", "created_at", "updated_at", "submitted_at", "validated_at", "removed_at"]
       }
+    },
+    {
+      "id": "trg-house-publisher-084",
+      "file": "ops/releases/trg-house-publisher-084/trg-house-publisher-084.sql",
+      "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlays 081, 082, and 083 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "purpose": "Create the permanent Tobacco Road Games publisher in the existing catalog and assign house revenue policy with no Creator payout liability.",
+      "databaseBinding": "TRG_ORDERS",
+      "preconditions": {
+        "numberedSchemaVersion": 72,
+        "tables": ["marketplace_creators"],
+        "effect": "Create one empty publisher revenue-policy extension table, seed the permanent Tobacco Road Games publisher row and its 100% house-revenue policy, and preserve all existing publisher and product rows."
+      },
+      "postconditions": {
+        "tables": ["marketplace_publisher_revenue_policies"],
+        "indexes": [],
+        "triggers": [],
+        "marketplace_publisher_revenue_policiesColumns": ["publisher_id", "policy", "created_at"]
+      }
     }
   ]
 }

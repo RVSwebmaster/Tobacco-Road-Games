@@ -18,7 +18,7 @@ const MUTABLE_PRODUCT_FIELDS = Object.freeze([
   "salePriceCents", "saleStart", "saleEnd", "coverR2Key", "backCoverR2Key", "previewR2Key",
   "thumbnailR2Key", "deliveryR2Key", "deliveryFilename", "deliveryContentType", "metadata", "publishedAt"
 ]);
-const OFFICIAL_TRG_CREATOR_ID = "creator-rv-sawyer";
+const OFFICIAL_TRG_CREATOR_ID = "creator-tobacco-road-games";
 export const ADMIN_PRODUCT_PDF_LIMIT_BYTES = 90 * 1024 * 1024;
 
 export class ProductPublicationError extends Error {

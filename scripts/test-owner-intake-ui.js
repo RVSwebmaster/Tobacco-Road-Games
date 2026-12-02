@@ -84,7 +84,7 @@ async function testNativePublicationControlsAndMappings() {
   assert.deepEqual([...fixedMetadata.metadata.authors], ["Independent Author", "RV Sawyer"]);
   assert.deepEqual([...fixedMetadata.metadata.authorSlugs], ["independent-author", "rv-sawyer"]);
   assert.equal(fixedMetadata.slug, "native-intake-product");
-  assert.equal(fixedMetadata.creatorId, "creator-rv-sawyer");
+  assert.equal(fixedMetadata.creatorId, "creator-tobacco-road-games");
   assert.equal(fixedMetadata.pricingModel, "fixed");
   assert.equal(fixedMetadata.priceCents, 725);
   assert.equal(fixedMetadata.mediaType, "digital");

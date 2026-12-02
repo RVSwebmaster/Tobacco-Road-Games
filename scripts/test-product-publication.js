@@ -12,6 +12,7 @@ const PDF = Uint8Array.from(Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endob
 async function main() {
   const publication = await import(pathToFileURL(path.join(ROOT, "functions/_lib/product-publication.mjs")).href);
   const catalog = await import(pathToFileURL(path.join(ROOT, "functions/_lib/product-catalog-d1.mjs")).href);
+  const marketplacePolicy = await import(pathToFileURL(path.join(ROOT, "functions/_lib/marketplace-policy.mjs")).href);
   const auth = await import(pathToFileURL(path.join(ROOT, "functions/_lib/account-auth.mjs")).href);
   const nativeOrders = await import(pathToFileURL(path.join(ROOT, "functions/_lib/native-orders-d1.mjs")).href);
   const ownerOrders = await import(pathToFileURL(path.join(ROOT, "functions/_lib/owner-orders.mjs")).href);
@@ -24,8 +25,21 @@ async function main() {
   for (const name of fs.readdirSync(path.join(ROOT, "migrations")).filter(n => n.endsWith(".sql")).sort()) {
     raw.exec(fs.readFileSync(path.join(ROOT, "migrations", name), "utf8"));
   }
+  raw.exec(fs.readFileSync(path.join(ROOT, "ops/releases/trg-house-publisher-084/trg-house-publisher-084.sql"), "utf8"));
   const db = d1(raw);
   const bucket = r2();
+  const housePublisher = raw.prepare(`SELECT c.slug,c.display_name,c.marketplace_status,c.registration_status,
+    c.closure_state,p.policy FROM marketplace_creators c
+    JOIN marketplace_publisher_revenue_policies p ON p.publisher_id=c.id
+    WHERE c.id='creator-tobacco-road-games'`).get();
+  assert.deepEqual({ ...housePublisher }, {
+    slug: "tobacco-road-games", display_name: "Tobacco Road Games", marketplace_status: "approved",
+    registration_status: "active", closure_state: "active", policy: "house"
+  });
+  assert.equal(raw.prepare("SELECT COUNT(*) n FROM creator_memberships WHERE creator_id='creator-tobacco-road-games'").get().n, 0,
+    "The permanent house publisher does not require ordinary Creator registration or membership.");
+  assert.equal(raw.prepare("SELECT COUNT(*) n FROM creator_identity_ownership WHERE creator_id='creator-tobacco-road-games'").get().n, 0,
+    "The house publisher remains controlled by the Owner/Admin publishing route.");
   assert.equal(publication.ADMIN_PRODUCT_PDF_LIMIT_BYTES, 90 * 1024 * 1024);
   const input = (slug, overrides = {}) => ({
     metadata: { id: `product-${slug}`, slug, creatorId: "creator-rv-sawyer",
@@ -43,6 +57,18 @@ async function main() {
   assert.equal(published.coverR2Key, "catalog-publications/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/cover.webp");
   assert.equal(published.deliveryR2Key, "catalog-publications/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/delivery.pdf");
   assert.equal((await catalog.getProductBySlug(db, published.slug)).id, published.id);
+  const housePolicy = await marketplacePolicy.resolveSalePolicy(db, {
+    creatorId: "creator-tobacco-road-games", firstPublishedAt: "2025-01-01T00:00:00Z", nowMs: NOW_MS
+  });
+  assert.equal(housePolicy.category, "admin", "TRG house account uses the existing house-revenue category.");
+  assert.equal(housePolicy.creatorBasisPoints, 0, "TRG house account has no Creator payout share.");
+  assert.equal(housePolicy.basisPoints, 10_000, "TRG retains all product revenue before payment processing.");
+  assert.equal(housePolicy.houseRevenue, true);
+  const openRulesPolicy = await marketplacePolicy.resolveSalePolicy(db, {
+    creatorId: "creator-rv-sawyer", firstPublishedAt: "2025-01-01T00:00:00Z", nowMs: NOW_MS
+  });
+  assert.equal(openRulesPolicy.houseRevenue, false, "Open Rules/RV Sawyer remains a distinct Creator identity.");
+  assert.equal(openRulesPolicy.creatorBasisPoints, 8_000);
   assert.equal(bucket.objects.size, 2);
   const retried = await publication.publishProduct(db, bucket, input("publication-success"), {
     attemptId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", nowMs: NOW_MS
@@ -237,6 +263,7 @@ async function main() {
   }
 
   const adminInput = input("publication-admin-private", {
+    creatorId: "creator-tobacco-road-games",
     publisher: "Tobacco Road Games",
     status: "preview-only",
     buyMode: "preview-only",
@@ -261,6 +288,7 @@ async function main() {
   assert.equal(adminResponse.status, 201);
   const adminProduct = await catalog.getProductBySlug(db, "publication-admin-private");
   assert.equal(adminProduct.managedByUserId, "test-admin");
+  assert.equal(adminProduct.creatorId, "creator-tobacco-road-games", "Admin Intake uses the distinct permanent TRG publisher.");
   assert.equal(adminProduct.publisher, "Tobacco Road Games");
   assert.deepEqual(adminProduct.metadata.authors, ["RV Sawyer"]);
   assert.equal(adminProduct.status, "preview-only");

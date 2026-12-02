@@ -186,6 +186,8 @@ $checks = @(
   "test-progressive-privilege-navigation.js",
   "test-pages-build-output.js",
   "test-pages-environment-isolation.js",
+  "test-product-publication.js",
+  "test-owner-intake-ui.js",
   "test-storefront-visual-alignment.js"
 )
 foreach ($check in $checks) {
