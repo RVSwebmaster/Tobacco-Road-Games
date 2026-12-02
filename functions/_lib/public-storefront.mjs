@@ -112,7 +112,7 @@ export function renderPublicProductPage(product, requestUrl = new URL("https://t
   <script type="application/ld+json">${schema}</script>
   <script src="/assets/js/store-status.js" defer></script>
   <script src="/assets/js/cart.js" defer></script>
-  <script src="/assets/js/product-book.js" defer></script>
+  <script src="/assets/js/product-book.js?v=profile-turn-2" defer></script>
 </head>
 <body class="view-section">
   <div class="page-shell">

@@ -57,6 +57,8 @@ for (const product of products) {
   assert.match(client, /fullUrl/);
   const profile = read(`guest/preview-products/${product.slug}/index.html`);
   assert.match(profile, new RegExp(`data-product-slug="${product.slug}"`));
+  assert.match(profile, /data-product-book/);
+  assert.match(profile, /product-book\.js\?v=profile-turn-2/);
   assert.match(profile, /guest-product-preview-profile\.js/);
   assert.match(profile, /not a live catalog listing/);
 }

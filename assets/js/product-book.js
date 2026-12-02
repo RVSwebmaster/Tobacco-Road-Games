@@ -101,7 +101,6 @@
     let automatic = false;
     let frame = 0;
     let lastFrame = null;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const toggle = document.createElement("button");
     toggle.type = "button";
     toggle.className = "button button--secondary product-book__auto-toggle";
@@ -139,22 +138,27 @@
       updateToggle();
     }
     function resume() {
-      if (automatic || document.hidden) return;
+      if (automatic) return;
       automatic = true;
       lastFrame = null;
       updateToggle();
-      frame = window.requestAnimationFrame(tick);
+      if (!document.hidden) frame = window.requestAnimationFrame(tick);
     }
     slider.addEventListener("pointerdown", pause);
     slider.addEventListener("keydown", pause);
     slider.addEventListener("input", () => {
+      const selected = Number(slider.value);
       pause();
-      angle = Number(slider.value);
+      angle = selected;
+      slider.value = String(selected);
       rotate();
     });
     toggle.addEventListener("click", () => automatic ? pause() : resume());
-    reducedMotion.addEventListener("change", () => { if (reducedMotion.matches) pause(); });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+    document.addEventListener("visibilitychange", () => {
+      window.cancelAnimationFrame(frame);
+      lastFrame = null;
+      if (automatic && !document.hidden) frame = window.requestAnimationFrame(tick);
+    });
     rotate();
     updateToggle();
 
@@ -176,7 +180,7 @@
     size();
     if (typeof ResizeObserver === "function") new ResizeObserver(size).observe(stage);
     else window.addEventListener("resize", size);
-    if (!reducedMotion.matches) resume();
+    resume();
   }
 
   function init() {

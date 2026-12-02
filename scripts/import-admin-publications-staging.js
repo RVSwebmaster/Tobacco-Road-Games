@@ -475,18 +475,13 @@ async function verifyRotation(cdp, origin, product, screenshotDirectory) {
     features: [{ name: "prefers-reduced-motion", value: "reduce" }]
   });
   await navigate(cdp, url);
-  await waitFor(cdp, "document.querySelector('.product-book__auto-toggle')?.textContent === 'Resume rotation'",
-    `Reduced-motion book did not start paused for ${product.slug}.`);
-  const reducedStart = await evaluate(cdp, "parseFloat(getComputedStyle(document.querySelector('.product-book')).getPropertyValue('--book-angle'))");
-  await delay(900);
-  const reducedStill = await evaluate(cdp, "parseFloat(getComputedStyle(document.querySelector('.product-book')).getPropertyValue('--book-angle'))");
-  assert.ok(angleDifference(reducedStart, reducedStill) < 0.5, `${product.slug} ignored reduced motion at startup.`);
-  await evaluate(cdp, "document.querySelector('.product-book__auto-toggle').click()");
+  await waitFor(cdp, "document.querySelector('.product-book__auto-toggle')?.textContent === 'Pause rotation'",
+    `Book did not start rotating for ${product.slug}.`);
+  const start = await evaluate(cdp, "getComputedStyle(document.querySelector('.product-book')).transform");
   await delay(1000);
-  const reducedExplicitResume = await evaluate(cdp, "parseFloat(getComputedStyle(document.querySelector('.product-book')).getPropertyValue('--book-angle'))");
-  assert.ok(angleDifference(reducedStart, reducedExplicitResume) >= 6,
-    `${product.slug} did not honor an explicit Resume action under reduced motion.`);
-  return { url, screenshots, normalMotion: "automatic; Pause and Resume passed", reducedMotion: "started paused; explicit Resume passed" };
+  const turned = await evaluate(cdp, "getComputedStyle(document.querySelector('.product-book')).transform");
+  assert.notEqual(start, turned, `${product.slug} did not visibly turn.`);
+  return { url, screenshots, normalMotion: "automatic; Pause and Resume passed", reducedMotion: "automatic rotation verified" };
 }
 
 async function buildContactSheet(cdp, rotationResults, outputPath) {

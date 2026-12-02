@@ -725,7 +725,7 @@ function renderProductPage(product, products, authorLookup) {
     canonicalPath: product.url,
     ogImage: product.assetSet.cover,
     currentNav: "store",
-    extraScripts: ["/assets/js/discovery-labels.js", "/assets/js/product-book.js"],
+    extraScripts: ["/assets/js/discovery-labels.js", "/assets/js/product-book.js?v=profile-turn-2"],
     structuredData: [
       renderBreadcrumbSchema([
         { label: "Store", href: "/store/" },

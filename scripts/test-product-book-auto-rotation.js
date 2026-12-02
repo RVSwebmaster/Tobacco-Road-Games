@@ -32,18 +32,32 @@ function testMotionControls() {
   auto.button.dispatch("click");
   auto.document.hidden = true;
   auto.document.dispatch("visibilitychange");
-  assert.equal(auto.button.textContent, "Resume rotation");
+  const backgroundAngle = auto.angle();
+  auto.frame(5000);
+  assert.equal(auto.angle(), backgroundAngle);
   auto.document.hidden = false;
   auto.document.dispatch("visibilitychange");
-  assert.equal(auto.button.textContent, "Resume rotation", "Returning to the tab does not restart motion.");
+  auto.frame(6000);
+  assert.ok(auto.angle() > backgroundAngle, "Automatic rotation resumes in a visible tab.");
+  auto.slider.dispatch("pointerdown");
+  auto.document.hidden = true;
+  auto.document.dispatch("visibilitychange");
+  auto.document.hidden = false;
+  auto.document.dispatch("visibilitychange");
+  const selected = auto.angle();
+  auto.frame(7000);
+  assert.equal(auto.angle(), selected, "Returning to a tab preserves the manual pause.");
 
-  const reduced = bookHarness({ reduced: true });
-  assert.equal(reduced.button.textContent, "Resume rotation", "Reduced motion starts paused.");
-  reduced.frame(1000);
-  assert.equal(reduced.angle(), 0);
+  const background = bookHarness({ hidden: true });
+  background.frame(1000);
+  assert.equal(background.angle(), 0);
+  background.document.hidden = false;
+  background.document.dispatch("visibilitychange");
+  background.frame(2000);
+  assert.ok(background.angle() > 10, "A background profile starts turning when first viewed.");
 }
 
-function bookHarness({ reduced = false } = {}) {
+function bookHarness({ hidden = false } = {}) {
   class Element {
     constructor(tag = "div") {
       this.tag = tag;
@@ -69,7 +83,7 @@ function bookHarness({ reduced = false } = {}) {
   media.querySelector = selector => selector === ".product-cover" ? cover : null;
   media.closest = () => ({ querySelector: () => ({ textContent: "Fixture book" }) });
   const document = {
-    hidden: false,
+    hidden,
     readyState: "complete",
     listeners: {},
     createElement: tag => new Element(tag),
@@ -82,7 +96,6 @@ function bookHarness({ reduced = false } = {}) {
   const window = {
     innerWidth: 1280,
     performance: { now: () => now },
-    matchMedia: () => ({ matches: reduced, addEventListener() {} }),
     requestAnimationFrame(callback) { const id = ++nextFrame; frames.set(id, callback); return id; },
     cancelAnimationFrame(id) { frames.delete(id); },
     addEventListener() {}
