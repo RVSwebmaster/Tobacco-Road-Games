@@ -54,6 +54,88 @@
     creatorIdentityList = document.querySelector("#creator-identity-list");
   let csrfToken = "";
   let pendingClaimCredential = "";
+  const passkeyStatus = document.querySelector("#passkey-status");
+
+  const encodeCredential = (credential) => ({
+    id: credential.id,
+    type: credential.type,
+    rawId: encodeBuffer(credential.rawId),
+    response: Object.fromEntries(Object.entries(credential.response).map(([key, value]) => [key, value instanceof ArrayBuffer ? encodeBuffer(value) : value])),
+    clientExtensionResults: credential.getClientExtensionResults(),
+    authenticatorAttachment: credential.authenticatorAttachment,
+    transports: credential.response.getTransports?.() || [],
+  });
+  function decodeOptions(options) {
+    options.challenge = decodeBuffer(options.challenge);
+    if (options.user) options.user.id = decodeBuffer(options.user.id);
+    for (const item of [...(options.excludeCredentials || []), ...(options.allowCredentials || [])]) item.id = decodeBuffer(item.id);
+    return options;
+  }
+  function encodeBuffer(buffer) {
+    return btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+  }
+  function decodeBuffer(value) {
+    const binary = atob(value.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((value.length+3)%4));
+    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+  }
+  async function passkeyRequest(action, body = {}) {
+    const response = await fetch(`/api/auth/passkey/${action}`, {
+      method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "x-csrf-token": csrfToken }, body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error?.message || "Passkey request failed.");
+    return payload;
+  }
+  async function loadPasskeys() {
+    const list = document.querySelector("#passkey-list");
+    if (!list || !accountSessionPanel || accountSessionPanel.hidden) return;
+    list.replaceChildren();
+    const payload = await passkeyRequest("list");
+    for (const passkey of payload.passkeys || []) {
+      const item = document.createElement("li");
+      const label = document.createElement("span");
+      label.textContent = `${passkey.display_name} · added ${new Date(passkey.created_at).toLocaleDateString()} `;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "button button--secondary";
+      remove.textContent = "Remove";
+      remove.addEventListener("click", async () => {
+        const password = window.prompt("Enter your account password to remove this passkey.");
+        if (password === null) return;
+        try {
+          await passkeyRequest("remove", { credentialId: passkey.credential_id, password });
+          passkeyStatus.textContent = "Passkey removed.";
+          await loadPasskeys();
+        } catch (error) { passkeyStatus.textContent = error.message; }
+      });
+      item.append(label, remove);
+      list.append(item);
+    }
+  }
+  document.querySelector("#passkey-register-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      if (!window.PublicKeyCredential || !navigator.credentials?.create) throw new Error("This browser does not support device passkeys.");
+      const name = new FormData(event.currentTarget).get("name");
+      const { options, challengeId } = await passkeyRequest("registration-options");
+      const credential = await navigator.credentials.create({ publicKey: decodeOptions(options) });
+      if (!credential) throw new Error("Passkey registration was cancelled.");
+      await passkeyRequest("register", { challengeId, name, credential: encodeCredential(credential) });
+      passkeyStatus.textContent = "Device-bound passkey added.";
+      await loadPasskeys();
+    } catch (error) { passkeyStatus.textContent = error.message; }
+  });
+  document.querySelector("#passkey-signin")?.addEventListener("click", async () => {
+    try {
+      if (!window.PublicKeyCredential || !navigator.credentials?.get) throw new Error("This browser does not support passkeys.");
+      const { options, challengeId } = await passkeyRequest("login-options");
+      const credential = await navigator.credentials.get({ publicKey: decodeOptions(options) });
+      if (!credential) throw new Error("Passkey sign-in was cancelled.");
+      await passkeyRequest("login", { challengeId, credential: encodeCredential(credential) });
+      await refreshAccount();
+      setStatus("Signed in with this device’s passkey.");
+    } catch (error) { setStatus(error.message, true); }
+  });
 
   const setStatus = (message, error = false) => {
     status.textContent = message;
@@ -121,6 +203,7 @@
     if (accountAccessPanel) accountAccessPanel.hidden = true;
     if (accountSessionPanel) accountSessionPanel.hidden = false;
     summary.innerHTML = "";
+    loadPasskeys().catch(() => {});
     const email = document.createElement("p");
     email.textContent = `Signed in as ${payload.user.email}`;
     summary.append(email);

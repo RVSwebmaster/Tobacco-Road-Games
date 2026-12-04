@@ -23,6 +23,10 @@ const TEST_OPTIONS = Object.freeze({
 
 async function main() {
   const auth = await import(pathToFileURL(path.join(ROOT, "functions", "_lib", "account-auth.mjs")).href);
+  assert.equal(auth.validatePassword("Longpassphrase123"), "", "Symbols must remain optional.");
+  assert.equal(auth.validatePassword("Long passphrase 123"), "", "Spaces must be accepted.");
+  assert.match(auth.validatePassword(`Aa1${"b".repeat(11)}`), /15 characters/, "Passwords shorter than 15 characters must be rejected.");
+  assert.match(auth.validatePassword(`Aa1${"b".repeat(61)}c`), /64 characters/, "Passwords longer than 64 characters must be rejected.");
   await testPasswordHashing(auth);
   await testInputLimits(auth);
   await testRegistrationDoesNotRequireEmail(auth);
@@ -165,7 +169,7 @@ async function testInputLimits(auth) {
 
   const maxEnv = createEnv();
   const maxEmail = `${"a".repeat(249)}@e.co`;
-  const maxPassword = `A1!${"a".repeat(253)}`;
+  const maxPassword = `A1${"a".repeat(62)}`;
   response = await auth.registerAccount(jsonRequest("/api/auth/register", {
     email: maxEmail,
     password: maxPassword,

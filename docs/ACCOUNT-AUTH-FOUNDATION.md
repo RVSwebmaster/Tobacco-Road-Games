@@ -53,6 +53,16 @@ The session token is random and stored only as a SHA-256 hash. The CSRF token is
 
 Sign out revokes the current session and clears both cookies.
 
+## Password and device-bound passkey policy
+
+New passwords and password resets require 15–64 Unicode code points, including at least one uppercase letter, one lowercase letter, and one number. Spaces and symbols are accepted; symbols are optional. Existing accounts can continue signing in with their existing password until they choose to reset it.
+
+Members may register a platform passkey from an authenticated account session. Registration requires local user verification and a discoverable credential. The verifier accepts only credentials reported as single-device and rejects credentials reported as backed up/synchronized. Passkey challenges are single-use and expire after five minutes. The original account password remains available as a recovery and fallback method. Passkey credentials can be removed only after re-entering the account password.
+
+Passkey credentials are stored in `account_passkeys`; only public keys are stored. Challenges are short-lived and indexed by a hash of an unguessable challenge identifier. Login and enrollment requests are rate-limited. Registration and authentication use the current site origin and hostname as the WebAuthn origin and relying-party ID.
+
+The additive schema is `migrations/085_device_bound_passkeys.sql`. It must be applied and verified in each target D1 environment before the passkey endpoints are deployed there.
+
 ## Native password behavior
 
 Passwords are hashed with Workers-compatible scrypt using `@noble/hashes`. The stored password format includes the scrypt parameters, salt, and derived key. Plain text passwords are never stored.

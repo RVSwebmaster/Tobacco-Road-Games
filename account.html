@@ -42,6 +42,7 @@
               <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
               <button type="submit" class="button button--primary">Sign In</button>
             </form>
+            <button type="button" class="button button--secondary" id="passkey-signin">Sign In With This Device’s Passkey</button>
             <div class="account-auth-links"><a href="#forgot-password" data-account-view="forgot">Forgot Password?</a></div>
             <p class="account-auth-switch">New to Tobacco Road Games? <a href="#sign-up" data-account-view="register">Sign Up</a></p>
           </section>
@@ -50,9 +51,9 @@
             <h2 id="create-heading">Create Your Account</h2>
             <form id="register-form" class="account-form">
               <label>Email <input name="email" type="email" autocomplete="email" required></label>
-              <label>Password <input name="password" type="password" autocomplete="new-password" required></label>
-              <label>Confirm password <input name="passwordConfirmation" type="password" autocomplete="new-password" required></label>
-              <p class="account-help">Use at least 12 characters with uppercase, lowercase, number, and symbol.</p>
+              <label>Password <input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="64" required></label>
+              <label>Confirm password <input name="passwordConfirmation" type="password" autocomplete="new-password" minlength="15" maxlength="64" required></label>
+              <p class="account-help">Use 15–64 characters with at least one uppercase letter, one lowercase letter, and one number. Spaces and symbols are allowed. Symbols are optional.</p>
               <button type="submit" class="button button--primary">Create Account</button>
             </form>
             <p class="account-auth-switch">Already have an account? <a href="#sign-in" data-account-view="signin">Sign In</a></p>
@@ -72,6 +73,16 @@
         <section class="account-card account-card--session" id="account-session-panel" aria-labelledby="session-heading" hidden>
           <h2 id="session-heading">Your Account</h2>
           <div id="account-summary" class="account-summary">No account is signed in.</div>
+          <details class="account-passkeys">
+            <summary>Device-bound passkeys</summary>
+            <p>Register a passkey stored on this device for quick sign-in. Synced passkeys are not accepted.</p>
+            <form id="passkey-register-form" class="account-form">
+              <label>Passkey name <input name="name" maxlength="60" value="This device" required></label>
+              <button type="submit" class="button button--secondary">Add this device’s passkey</button>
+            </form>
+            <ul id="passkey-list" class="creator-status-list"></ul>
+            <p id="passkey-status" role="status" aria-live="polite"></p>
+          </details>
           <button type="button" class="button button--secondary" id="signout-button" hidden>Sign Out</button>
         </div>
 
@@ -116,8 +127,8 @@
           <h2 id="reset-heading">Set a new password</h2>
           <form id="reset-form" class="account-form">
             <input type="hidden" name="token">
-            <label>New password <input name="password" type="password" autocomplete="new-password" required></label>
-            <label>Confirm new password <input name="passwordConfirmation" type="password" autocomplete="new-password" required></label>
+            <label>New password <input name="password" type="password" autocomplete="new-password" minlength="15" maxlength="64" required></label>
+            <label>Confirm new password <input name="passwordConfirmation" type="password" autocomplete="new-password" minlength="15" maxlength="64" required></label>
             <button type="submit" class="button button--primary">Reset Password</button>
           </form>
         </section>

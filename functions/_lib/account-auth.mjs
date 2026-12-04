@@ -1,6 +1,7 @@
 import { resolveMemberProfileAccess } from "./member-profile-access.mjs";
 import { scryptAsync } from "@noble/hashes/scrypt";
 import { EmailProviderError, createEmailProvider, isEmailDeliveryConfigured } from "./email-provider.mjs";
+import { handlePasskeyRequest } from "./account-passkeys.mjs";
 
 export const ACCOUNT_SESSION_COOKIE = "__Host-trg_session";
 export const ACCOUNT_CSRF_COOKIE = "trg_account_csrf";
@@ -12,7 +13,9 @@ const RATE_LIMITS = Object.freeze({
   login: 10,
   password_reset: 6,
   register: 6,
-  verification: 8
+  verification: 8,
+  passkey_login: 20,
+  passkey_registration: 10
 });
 const INPUT_LIMITS = Object.freeze({
   csrfToken: 128,
@@ -31,6 +34,8 @@ export async function handleAccountAuthRequest(request, env, options = {}) {
   if (!validateSameOriginRequest(request)) {
     return json({ error: { code: "csrf_rejected", message: "This account request could not be verified." } }, 403);
   }
+
+  if (path.startsWith("passkey/")) return handlePasskeyRequest(request, env, options);
 
   switch (path) {
     case "register":
@@ -390,11 +395,12 @@ export function parsePasswordHash(storedHash) {
 
 export function validatePassword(password) {
   const value = String(password || "");
-  if (value.length < 12) return "Use at least 12 characters.";
+  const length = [...value].length;
+  if (length < 15) return "Use at least 15 characters.";
+  if (length > 64) return "Use no more than 64 characters.";
   if (!/[a-z]/.test(value)) return "Use at least one lowercase letter.";
   if (!/[A-Z]/.test(value)) return "Use at least one uppercase letter.";
   if (!/[0-9]/.test(value)) return "Use at least one number.";
-  if (!/[^A-Za-z0-9]/.test(value)) return "Use at least one symbol.";
   return "";
 }
 
@@ -486,7 +492,7 @@ export async function establishAccessOwnerSession(env, email, options = {}) {
   };
 }
 
-async function createSession(db, user, options = {}) {
+export async function createSession(db, user, options = {}) {
   const session = await prepareSession(db, user, options);
   await session.statement.run();
   return session;
@@ -561,7 +567,7 @@ async function sendAccountEmail(env, message, idempotencyKey, options = {}) {
   return createEmailProvider(env).send(message, { idempotencyKey });
 }
 
-async function allowRateLimit(db, request, action, identity, options = {}) {
+export async function allowRateLimit(db, request, action, identity, options = {}) {
   if (options.disableRateLimit) return true;
   const limit = RATE_LIMITS[action] || 5;
   const key = await hashToken(`${action}|${request.headers.get("cf-connecting-ip") || "unknown"}|${identity}`);
@@ -717,7 +723,7 @@ function randomId() {
   return crypto.randomUUID();
 }
 
-function randomToken() {
+export function randomToken() {
   return toBase64Url(randomBytes(32));
 }
 
@@ -732,7 +738,7 @@ export async function hashToken(value) {
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-function buildSessionCookieHeaders(sessionToken, csrfToken) {
+export function buildSessionCookieHeaders(sessionToken, csrfToken) {
   return [
     buildCookie(ACCOUNT_SESSION_COOKIE, sessionToken, {
       httpOnly: true,

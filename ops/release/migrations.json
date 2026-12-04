@@ -3,6 +3,29 @@
   "description": "Explicit ledger for focused release migrations kept outside the numbered migration sequence.",
   "migrations": [
     {
+      "id": "device-bound-passkeys-085",
+      "file": "migrations/085_device_bound_passkeys.sql",
+      "sha256": "4cf17c266f8a4ddd1274a0118f03867926b9fec0aa6ffad32ce87973e825606b",
+      "baseline": "Existing TRG_ORDERS account-auth schema",
+      "purpose": "Store device-bound passkey public credentials and short-lived one-time WebAuthn challenges.",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "preconditions": {
+        "tables": ["users"],
+        "effect": "Add only empty passkey credential and challenge tables; preserve existing account and session data."
+      },
+      "postconditions": {
+        "tables": ["account_passkeys", "account_passkey_challenges"],
+        "indexes": ["idx_account_passkeys_user", "idx_account_passkey_challenges_expiry"],
+        "account_passkeysColumns": ["credential_id", "user_id", "public_key", "sign_count", "transports", "display_name", "created_at", "last_used_at"],
+        "account_passkey_challengesColumns": ["challenge_id", "user_id", "challenge", "purpose", "created_at", "expires_at", "used_at"]
+      }
+    },
+    {
       "id": "account-profile-072",
       "file": "ops/releases/account-profile-072/account-profile-072.sql",
       "sha256": "95a67d3f3c1d09c1dd81b604297f7bf6589174288301f87780dc47b0867f2f0c",
