@@ -60,7 +60,10 @@
     id: credential.id,
     type: credential.type,
     rawId: encodeBuffer(credential.rawId),
-    response: Object.fromEntries(Object.entries(credential.response).map(([key, value]) => [key, value instanceof ArrayBuffer ? encodeBuffer(value) : value])),
+    response: Object.fromEntries(["clientDataJSON", "attestationObject", "authenticatorData", "signature", "userHandle"].flatMap((key) => {
+      const value = credential.response[key];
+      return value instanceof ArrayBuffer ? [[key, encodeBuffer(value)]] : [];
+    })),
     clientExtensionResults: credential.getClientExtensionResults(),
     authenticatorAttachment: credential.authenticatorAttachment,
     transports: credential.response.getTransports?.() || [],

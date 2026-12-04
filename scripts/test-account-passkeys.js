@@ -9,6 +9,11 @@ const ORIGIN = "https://tobaccoroadgames.com";
 
 async function main() {
   const auth = await import(pathToFileURL(path.join(ROOT, "functions/_lib/account-auth.mjs")).href);
+  const client = fs.readFileSync(path.join(ROOT, "assets/js/account.js"), "utf8");
+  for (const field of ["clientDataJSON", "attestationObject", "authenticatorData", "signature", "userHandle"]) {
+    assert.ok(client.includes(`"${field}"`), `WebAuthn client serializes the ${field} getter explicitly.`);
+  }
+  assert.ok(!client.includes("Object.entries(credential.response)"), "WebAuthn response serialization does not rely on non-enumerable browser getters.");
   const database = new DatabaseSync(":memory:");
   database.exec("PRAGMA foreign_keys=ON");
   for (const file of ["007_shared_accounts.sql", "008_token_claim_markers.sql", "085_device_bound_passkeys.sql"]) {
@@ -43,7 +48,7 @@ async function main() {
   assert.equal(loginOptions.options.userVerification,"required");
   assert.deepEqual(loginOptions.options.allowCredentials,[]);
   assert.equal(loginOptions.options.rpId,"tobaccoroadgames.com");
-  console.log("Device-bound passkey option and one-time challenge tests passed.");
+  console.log("Device-bound passkey options, one-time challenges, and client serialization checks passed.");
 }
 
 function d1(database) {
