@@ -21,6 +21,7 @@
       "postconditions": {
         "tables": ["account_passkeys", "account_passkey_challenges"],
         "indexes": ["idx_account_passkeys_user", "idx_account_passkey_challenges_expiry"],
+        "triggers": [],
         "account_passkeysColumns": ["credential_id", "user_id", "public_key", "sign_count", "transports", "display_name", "created_at", "last_used_at"],
         "account_passkey_challengesColumns": ["challenge_id", "user_id", "challenge", "purpose", "created_at", "expires_at", "used_at"]
       }
