@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "device-bound-passkeys-2026-12-04-r4",
+  "releaseSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+  "releaseBranch": "release/device-bound-passkeys-2026-12-04",
+  "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+  "releaseManifest": {
+    "schemaVersion": 1,
+    "releaseId": "device-bound-passkeys-2026-12-04-r4",
+    "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+    "releaseBranch": "release/device-bound-passkeys-2026-12-04",
+    "commitMessage": "Serialize WebAuthn response buffers explicitly",
+    "createdAt": "2026-12-04T16:58:58.686Z",
+    "buildCommand": "npm run release:build -- --ref b515f2a01155a24a505a371ce18a8c18da5a735d --release-branch release/device-bound-passkeys-2026-12-04 --release-id device-bound-passkeys-2026-12-04-r4 --migration device-bound-passkeys-085",
+    "pipelinePolicySha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+    "lineage": {
+      "mainSha": "356d10444ef07146471bac8dae0b50a95d74b6c2",
+      "developmentSha": "356d10444ef07146471bac8dae0b50a95d74b6c2",
+      "developmentDescendsFromMain": true,
+      "candidateDescendsFromDevelopment": true,
+      "exception": null
+    },
+    "pagesFileCount": 262,
+    "sourceOutputSha256": "350d89148ac95a4e8952730c6a4bf9ce98f3a5580f66e2f828474e36160052b4",
+    "pagesOutputSha256": "80c05d21765d5a1459eddd0d5e4fdab02d1de8cc96b91d71361ef1577ce05a79",
+    "criticalAssets": {
+      "index.html": "66c069b62ebfba6ba3724c77eb3444201378a595ea378e5ef40e3b471a539c78",
+      "guest/index.html": "3ba60d68f279b181c88f91f520c53d87a7b8fe0f6f10950c75510744838d1414",
+      "account.html": "bae47ebc60b7d36bd87285a745a45b7207f2510c77bf61954fdcc62d67dbc554",
+      "customer.html": "760cde19160ab7c8e936522db93a4cd5a6d7c3862ad90a8d620473b677c1ebdb",
+      "customer-profile/index.html": "10542a596ab7a7d9258e4600dda03c15c1bafa8fdd5d380d93a81f73ceef4f4f",
+      "dashboard/index.html": "287e67f6a6a6b839009c810a946f9ae9a63e87c42fb5e44b5ee0c3378725aea2",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "614f2b86735418216d5944b73ca6ee99bdc0ee3a59d0967c54433aeb726d9b8b",
+      "creator/index.html": "0e098a0fed322e5506a37b54e2458504dbafa8e1a62fe8f86f3be8a36c6f5f89",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "f540f6155fb3dedbc8633f6bba5d1e5c879ef812068475d2a62fc4c54d6b68d5",
+      "trg-release.json": "f9a7d824155e56a4d795c3cbff19ef5e89efcdc7dca682a76a74903ab2fac243"
+    },
+    "functionsSourceSha256": "ac34118ebb1c24b16484702546568cb0ea5cdf3729c96f8312c3e911d466a16e",
+    "packageLockSha256": "4a86918402aca56cdac2e3a3f57ebbe841a433a92a067cbdfee89a965e5082cb",
+    "migrations": [
+      {
+        "id": "device-bound-passkeys-085",
+        "file": "migrations/085_device_bound_passkeys.sql",
+        "sha256": "4cf17c266f8a4ddd1274a0118f03867926b9fec0aa6ffad32ce87973e825606b",
+        "databaseBinding": "TRG_ORDERS",
+        "databaseIds": {
+          "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+          "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+        },
+        "baseline": "Existing TRG_ORDERS account-auth schema",
+        "preconditions": {
+          "tables": [
+            "users"
+          ],
+          "effect": "Add only empty passkey credential and challenge tables; preserve existing account and session data."
+        },
+        "postconditions": {
+          "tables": [
+            "account_passkeys",
+            "account_passkey_challenges"
+          ],
+          "indexes": [
+            "idx_account_passkeys_user",
+            "idx_account_passkey_challenges_expiry"
+          ],
+          "triggers": [],
+          "account_passkeysColumns": [
+            "credential_id",
+            "user_id",
+            "public_key",
+            "sign_count",
+            "transports",
+            "display_name",
+            "created_at",
+            "last_used_at"
+          ],
+          "account_passkey_challengesColumns": [
+            "challenge_id",
+            "user_id",
+            "challenge",
+            "purpose",
+            "created_at",
+            "expires_at",
+            "used_at"
+          ]
+        }
+      }
+    ],
+    "artifact": {
+      "sourceRoot": ".wrangler/release-pipeline/device-bound-passkeys-2026-12-04-r4/source",
+      "pagesOutput": ".wrangler/release-pipeline/device-bound-passkeys-2026-12-04-r4/source/.wrangler/release-pages-output"
+    },
+    "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b"
+  },
+  "build": {
+    "createdAt": "2026-12-04T16:58:58.686Z",
+    "buildCommand": "npm run release:build -- --ref b515f2a01155a24a505a371ce18a8c18da5a735d --release-branch release/device-bound-passkeys-2026-12-04 --release-id device-bound-passkeys-2026-12-04-r4 --migration device-bound-passkeys-085",
+    "pagesFileCount": 262,
+    "pagesOutputSha256": "80c05d21765d5a1459eddd0d5e4fdab02d1de8cc96b91d71361ef1577ce05a79",
+    "functionsSourceSha256": "ac34118ebb1c24b16484702546568cb0ea5cdf3729c96f8312c3e911d466a16e",
+    "packageLockSha256": "4a86918402aca56cdac2e3a3f57ebbe841a433a92a067cbdfee89a965e5082cb",
+    "criticalAssets": {
+      "index.html": "66c069b62ebfba6ba3724c77eb3444201378a595ea378e5ef40e3b471a539c78",
+      "guest/index.html": "3ba60d68f279b181c88f91f520c53d87a7b8fe0f6f10950c75510744838d1414",
+      "account.html": "bae47ebc60b7d36bd87285a745a45b7207f2510c77bf61954fdcc62d67dbc554",
+      "customer.html": "760cde19160ab7c8e936522db93a4cd5a6d7c3862ad90a8d620473b677c1ebdb",
+      "customer-profile/index.html": "10542a596ab7a7d9258e4600dda03c15c1bafa8fdd5d380d93a81f73ceef4f4f",
+      "dashboard/index.html": "287e67f6a6a6b839009c810a946f9ae9a63e87c42fb5e44b5ee0c3378725aea2",
+      "assets/css/customer-membership-dashboard.css": "c203a78f3e7872976644d2fab7ba171974d5d0d461c5bdf5ec9c6cecac003760",
+      "assets/js/customer-membership-dashboard.js": "614f2b86735418216d5944b73ca6ee99bdc0ee3a59d0967c54433aeb726d9b8b",
+      "creator/index.html": "0e098a0fed322e5506a37b54e2458504dbafa8e1a62fe8f86f3be8a36c6f5f89",
+      "assets/css/member-profile.css": "5253ca5c4e6fcb5422f012350537ec7a1a6cd26c22a4cab6a3feb1fc3d46d52c",
+      "assets/js/account.js": "f540f6155fb3dedbc8633f6bba5d1e5c879ef812068475d2a62fc4c54d6b68d5",
+      "trg-release.json": "f9a7d824155e56a4d795c3cbff19ef5e89efcdc7dca682a76a74903ab2fac243"
+    }
+  },
+  "preview": {
+    "target": "preview",
+    "projectName": "tobacco-road-games-acceptance",
+    "deploymentId": "a5b8e9ca-1ba5-4996-b23a-cab22fd62be5",
+    "deploymentUrl": "https://a5b8e9ca.tobacco-road-games-acceptance.pages.dev",
+    "deploymentEnvironment": "Preview",
+    "branch": "acceptance",
+    "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+    "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+    "sourceOutputSha256": "350d89148ac95a4e8952730c6a4bf9ce98f3a5580f66e2f828474e36160052b4",
+    "staticOutputSha256": "80c05d21765d5a1459eddd0d5e4fdab02d1de8cc96b91d71361ef1577ce05a79",
+    "verifiedAt": "2026-12-04T17:00:14.871Z",
+    "ownerApproval": {
+      "approved": true,
+      "approvedBy": "RV Sawyer (explicit authorization in chat)",
+      "approvedAt": "2026-12-04T17:00:32.007Z",
+      "projectName": "tobacco-road-games-acceptance",
+      "deploymentId": "a5b8e9ca-1ba5-4996-b23a-cab22fd62be5",
+      "previewUrl": "https://a5b8e9ca.tobacco-road-games-acceptance.pages.dev",
+      "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+      "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b"
+    }
+  },
+  "staging": {
+    "target": "staging",
+    "projectName": "tobacco-road-games-staging",
+    "deploymentId": "c4fd30f2-6a8f-43aa-a2f1-34636cb88cbc",
+    "deploymentUrl": "https://c4fd30f2.tobacco-road-games-staging.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "staging",
+    "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+    "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+    "sourceOutputSha256": "350d89148ac95a4e8952730c6a4bf9ce98f3a5580f66e2f828474e36160052b4",
+    "staticOutputSha256": "80c05d21765d5a1459eddd0d5e4fdab02d1de8cc96b91d71361ef1577ce05a79",
+    "verifiedAt": "2026-12-04T17:01:33.379Z",
+    "verification": {
+      "passed": true,
+      "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+      "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+      "deploymentId": "c4fd30f2-6a8f-43aa-a2f1-34636cb88cbc",
+      "deploymentUrl": "https://c4fd30f2.tobacco-road-games-staging.pages.dev",
+      "verifiedAt": "2026-12-04T17:01:48.213Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    }
+  },
+  "production": {
+    "target": "production",
+    "projectName": "tobacco-road-games",
+    "deploymentId": "27d3e937-cc16-4388-bf16-a6b61fde3e74",
+    "deploymentUrl": "https://27d3e937.tobacco-road-games.pages.dev",
+    "deploymentEnvironment": "Production",
+    "branch": "main",
+    "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+    "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+    "sourceOutputSha256": "350d89148ac95a4e8952730c6a4bf9ce98f3a5580f66e2f828474e36160052b4",
+    "staticOutputSha256": "80c05d21765d5a1459eddd0d5e4fdab02d1de8cc96b91d71361ef1577ce05a79",
+    "verifiedAt": "2026-12-04T17:02:56.678Z",
+    "verification": {
+      "target": "production",
+      "passed": true,
+      "commitSha": "b515f2a01155a24a505a371ce18a8c18da5a735d",
+      "manifestSha256": "7c8754bd9cce5a0d5df478eca0571ae9e7d464461223c25d0835ae8147436f9b",
+      "verifiedAt": "2026-12-04T17:03:17.272Z",
+      "checks": {
+        "registration": true,
+        "immediateLogin": true,
+        "customerAccess": true,
+        "dashboardAccess": true,
+        "logout": true,
+        "signedOutCustomerBlocked": true,
+        "loginAfterLogout": true,
+        "duplicateRegistrationRejected": true,
+        "accountCleanup": true
+      }
+    },
+    "rollbackDeployment": {
+      "deploymentId": "5bcbac3d-5ab3-4908-b776-2f0811196a35",
+      "deploymentUrl": "https://5bcbac3d.tobacco-road-games.pages.dev",
+      "branch": "main",
+      "environment": "Production",
+      "source": "356d104",
+      "capturedAt": "2026-12-04T17:02:22.4745033Z"
+    }
+  },
+  "migrations": [
+    {
+      "id": "device-bound-passkeys-085",
+      "file": "migrations/085_device_bound_passkeys.sql",
+      "sha256": "4cf17c266f8a4ddd1274a0118f03867926b9fec0aa6ffad32ce87973e825606b",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "baseline": "Existing TRG_ORDERS account-auth schema",
+      "preconditions": {
+        "tables": [
+          "users"
+        ],
+        "effect": "Add only empty passkey credential and challenge tables; preserve existing account and session data."
+      },
+      "postconditions": {
+        "tables": [
+          "account_passkeys",
+          "account_passkey_challenges"
+        ],
+        "indexes": [
+          "idx_account_passkeys_user",
+          "idx_account_passkey_challenges_expiry"
+        ],
+        "triggers": [],
+        "account_passkeysColumns": [
+          "credential_id",
+          "user_id",
+          "public_key",
+          "sign_count",
+          "transports",
+          "display_name",
+          "created_at",
+          "last_used_at"
+        ],
+        "account_passkey_challengesColumns": [
+          "challenge_id",
+          "user_id",
+          "challenge",
+          "purpose",
+          "created_at",
+          "expires_at",
+          "used_at"
+        ]
+      },
+      "appliedTo": {
+        "staging": {
+          "id": "device-bound-passkeys-085",
+          "sha256": "4cf17c266f8a4ddd1274a0118f03867926b9fec0aa6ffad32ce87973e825606b",
+          "databaseId": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+          "outcome": "already-present",
+          "postconditionsVerified": true
+        },
+        "production": {
+          "id": "device-bound-passkeys-085",
+          "sha256": "4cf17c266f8a4ddd1274a0118f03867926b9fec0aa6ffad32ce87973e825606b",
+          "databaseId": "7e2cd675-a6f1-4fac-bbc9-03485a806c26",
+          "outcome": "already-present",
+          "postconditionsVerified": true
+        }
+      }
+    }
+  ],
+  "completedAt": "2026-12-04T17:03:52.709Z"
+}
