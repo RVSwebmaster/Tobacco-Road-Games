@@ -316,173 +316,6 @@
             <select id="creator-identity-selector"></select>
           </label>
         </div>
-        <section class="account-grid" id="creator-overview" hidden>
-          <article class="account-card">
-            <h2>Registration and Account</h2>
-            <p id="creator-registration-message"></p>
-            <div id="creator-eligibility-remediation"></div>
-            <ul
-              class="creator-status-list"
-              id="creator-registration-checklist"
-            ></ul>
-            <p>
-              <a href="/account#creator-registration-panel"
-                >Review account and registration details</a
-              >
-            </p>
-            <div id="creator-metrics"></div>
-            <p id="creator-audit-status"></p>
-            <div id="creator-account-notices"></div>
-          </article>
-          <article class="account-card" id="creator-analytics-card" hidden>
-            <h2>Analytics</h2>
-            <div id="creator-analytics"></div>
-          </article>
-        </section>
-        <section class="account-card" id="creator-finance" hidden>
-          <h2>Payment Method &amp; Payout Setup</h2>
-          <p>
-            Every Creator maintains a Stripe-hosted payment method. Tobacco Road Games never
-            collects or stores raw card details.
-          </p>
-          <p id="creator-payment-method-status"></p>
-          <p>
-            Tobacco Road Games needs a completed payout account before you can sell products.
-            Stripe handles bank, identity, tax, and KYC information; Tobacco Road Games
-            displays only safe readiness information.
-          </p>
-          <p id="creator-finance-summary"></p>
-          <div id="owner-financial-controls" hidden>
-            <h3>Owner Financial Controls</h3>
-            <p id="owner-financial-summary"></p>
-            <p>These private controls set a desired total by appending a fully audited adjustment. Creator funds and Tobacco Road Games earnings remain separate.</p>
-            <form class="account-form" id="owner-financial-adjustment-form">
-              <label>Account
-                <select name="kind"><option value="creator_funds">Creator funds</option><option value="trg_revenue">Tobacco Road Games earnings</option></select>
-              </label>
-              <label>Desired total in dollars <input name="total" type="number" step="0.01" required /></label>
-              <label>Reason <textarea name="reason" minlength="3" required></textarea></label>
-              <button class="button button--secondary">Record audited adjustment</button>
-            </form>
-            <p id="owner-financial-result" role="status"></p>
-            <div id="owner-financial-history"></div>
-          </div>
-          <p id="creator-payout-status"></p>
-          <form class="account-form" id="creator-payout-request-form">
-            <label
-              >Withdrawal amount in dollars
-              <input name="amount" type="number" min="10" step="10" required
-            /></label>
-            <button class="button button--secondary">Request payout</button>
-          </form>
-          <p id="creator-payout-request-result" role="status"></p>
-          <div>
-            <button class="button button--primary" id="creator-connect-start">
-              Begin or Resume Stripe Payout Setup
-            </button>
-            <button
-              class="button button--secondary"
-              id="creator-connect-refresh"
-            >
-              Refresh Payout Status
-            </button>
-          </div>
-          <p id="creator-connect-status" role="status"></p>
-          <div id="creator-business-records" hidden>
-            <p>
-              <a
-                class="button button--secondary"
-                href="/api/creator/finance/statement"
-                >Download This Month’s CSV Statement</a
-              >
-              <a
-                class="button button--secondary"
-                href="/api/creator/finance/report?period=month"
-                >Monthly Business Report</a
-              >
-              <a
-                class="button button--secondary"
-                href="/api/creator/finance/report?period=ytd"
-                >Year-to-Date Business Report</a
-              >
-            </p>
-            <form class="account-form" id="creator-year-report-form">
-              <label
-                >Completed calendar year
-                <input
-                  name="year"
-                  type="number"
-                  min="2000"
-                  max="9999"
-                  required /></label
-              ><button class="button button--secondary">
-                Download Annual Business Report
-              </button>
-            </form>
-          </div>
-        </section>
-        <section class="account-card" id="creator-preferred" hidden>
-          <h2>Preferred Creator</h2>
-          <p>
-            $20 per month under a 12-month commitment, or $200 annually prepaid.
-            Preferred Creators are committed leaders of the Tobacco Road Games Creator Community.
-            This service status does not grant operator, moderation, ownership,
-            governance, or organic-ranking authority.
-          </p>
-          <p id="creator-preferred-summary"></p>
-          <p>
-            Creator Balance must cover the full charge. Split tender is not
-            available and balance is never spent automatically.
-          </p>
-          <p class="account-help">Creator services are non-refundable once service begins, except for Tobacco Road Games billing mistakes or service failures.</p>
-          <button
-            class="button button--secondary"
-            data-preferred-balance-plan="monthly_commitment"
-            hidden
-          >
-            Pay $20 Monthly Charge with Creator Balance
-          </button>
-          <button
-            class="button button--secondary"
-            data-preferred-balance-plan="annual_prepaid"
-            hidden
-          >
-            Pay $200 Annual Charge with Creator Balance
-          </button>
-          <button class="button button--secondary" id="creator-preferred-monthly-stripe">
-            Start 12-Month Commitment with Automatic $20 Stripe Installments
-          </button>
-          <button class="button button--secondary" id="creator-preferred-annual-stripe">
-            Pay $200 Annual Prepaid with Stripe
-          </button>
-          <button class="button button--secondary" id="creator-preferred-do-not-renew" hidden>
-            Do Not Renew After Current Commitment
-          </button>
-          <p class="account-help" id="creator-preferred-balance-guidance"></p>
-          <p id="creator-preferred-status" role="status"></p>
-        </section>
-        <section class="account-card" id="creator-closure" hidden>
-          <h2>Close Creator Account</h2>
-          <p>Closing stops selling and pauses listings without deleting marketplace history. Existing customers keep their purchases and downloads. Your ordinary customer account, My Library, and order history remain available.</p>
-          <p>Legitimate Creator earnings remain owed. Pending, held, disputed, reserved, or negative balances can delay completion. Annual prepaid Creator services are not refunded or credited, and existing monthly commitment obligations are not forgiven. No new renewal commitment will begin.</p>
-          <p id="creator-closure-status"></p>
-          <div id="creator-closure-blockers"></div>
-          <form class="account-form" id="creator-closure-form">
-            <label>Optional reason <textarea name="reason"></textarea></label>
-            <label>Type CLOSE to confirm <input name="confirmation" autocomplete="off" required /></label>
-            <button class="button button--secondary">Close Creator Account</button>
-          </form>
-          <button class="button button--secondary" id="creator-closure-refresh" type="button">Refresh closure status</button>
-          <p id="creator-closure-result" role="status"></p>
-        </section>
-        <section class="account-card" id="creator-remediations" hidden>
-          <h2>Product Remediation</h2>
-          <p>
-            Products listed here remain delisted while an objective correction
-            is reviewed.
-          </p>
-          <div id="creator-remediation-list"></div>
-        </section>
         <section class="account-card" id="creator-listings" hidden>
           <h2>My Listings</h2>
           <div id="creator-listing-list" class="product-card-grid"></div>
@@ -715,6 +548,176 @@
             <p id="creator-ad-status" role="status"></p>
           </details>
         </section>
+        <section class="account-card" id="creator-finance" hidden>
+          <h2>Payment Method &amp; Payout Setup</h2>
+          <p>
+            Every Creator maintains a Stripe-hosted payment method. Tobacco Road Games never
+            collects or stores raw card details.
+          </p>
+          <p id="creator-payment-method-status"></p>
+          <p>
+            Tobacco Road Games needs a completed payout account before you can sell products.
+            Stripe handles bank, identity, tax, and KYC information; Tobacco Road Games
+            displays only safe readiness information.
+          </p>
+          <p id="creator-finance-summary"></p>
+          <div id="owner-financial-controls" hidden>
+            <h3>Owner Financial Controls</h3>
+            <p id="owner-financial-summary"></p>
+            <p>These private controls set a desired total by appending a fully audited adjustment. Creator funds and Tobacco Road Games earnings remain separate.</p>
+            <form class="account-form" id="owner-financial-adjustment-form">
+              <label>Account
+                <select name="kind"><option value="creator_funds">Creator funds</option><option value="trg_revenue">Tobacco Road Games earnings</option></select>
+              </label>
+              <label>Desired total in dollars <input name="total" type="number" step="0.01" required /></label>
+              <label>Reason <textarea name="reason" minlength="3" required></textarea></label>
+              <button class="button button--secondary">Record audited adjustment</button>
+            </form>
+            <p id="owner-financial-result" role="status"></p>
+            <div id="owner-financial-history"></div>
+          </div>
+          <p id="creator-payout-status"></p>
+          <form class="account-form" id="creator-payout-request-form">
+            <label
+              >Withdrawal amount in dollars
+              <input name="amount" type="number" min="10" step="10" required
+            /></label>
+            <button class="button button--secondary">Request payout</button>
+          </form>
+          <p id="creator-payout-request-result" role="status"></p>
+          <div>
+            <button class="button button--primary" id="creator-connect-start">
+              Begin or Resume Stripe Payout Setup
+            </button>
+            <button
+              class="button button--secondary"
+              id="creator-connect-refresh"
+            >
+              Refresh Payout Status
+            </button>
+          </div>
+          <p id="creator-connect-status" role="status"></p>
+          <div id="creator-business-records" hidden>
+            <p>
+              <a
+                class="button button--secondary"
+                href="/api/creator/finance/statement"
+                >Download This Month’s CSV Statement</a
+              >
+              <a
+                class="button button--secondary"
+                href="/api/creator/finance/report?period=month"
+                >Monthly Business Report</a
+              >
+              <a
+                class="button button--secondary"
+                href="/api/creator/finance/report?period=ytd"
+                >Year-to-Date Business Report</a
+              >
+            </p>
+            <form class="account-form" id="creator-year-report-form">
+              <label
+                >Completed calendar year
+                <input
+                  name="year"
+                  type="number"
+                  min="2000"
+                  max="9999"
+                  required /></label
+              ><button class="button button--secondary">
+                Download Annual Business Report
+              </button>
+            </form>
+          </div>
+        </section>
+        <section class="account-grid" id="creator-overview" hidden>
+          <article class="account-card">
+            <h2>Registration and Account</h2>
+            <p id="creator-registration-message"></p>
+            <div id="creator-eligibility-remediation"></div>
+            <ul
+              class="creator-status-list"
+              id="creator-registration-checklist"
+            ></ul>
+            <p>
+              <a href="/account#creator-registration-panel"
+                >Review account and registration details</a
+              >
+            </p>
+            <div id="creator-metrics"></div>
+            <p id="creator-audit-status"></p>
+            <div id="creator-account-notices"></div>
+          </article>
+          <article class="account-card" id="creator-analytics-card" hidden>
+            <h2>Analytics</h2>
+            <div id="creator-analytics"></div>
+          </article>
+        </section>
+
+        <section class="account-card" id="creator-preferred" hidden>
+          <h2>Preferred Creator</h2>
+          <p>
+            $20 per month under a 12-month commitment, or $200 annually prepaid.
+            Preferred Creators are committed leaders of the Tobacco Road Games Creator Community.
+            This service status does not grant operator, moderation, ownership,
+            governance, or organic-ranking authority.
+          </p>
+          <p id="creator-preferred-summary"></p>
+          <p>
+            Creator Balance must cover the full charge. Split tender is not
+            available and balance is never spent automatically.
+          </p>
+          <p class="account-help">Creator services are non-refundable once service begins, except for Tobacco Road Games billing mistakes or service failures.</p>
+          <button
+            class="button button--secondary"
+            data-preferred-balance-plan="monthly_commitment"
+            hidden
+          >
+            Pay $20 Monthly Charge with Creator Balance
+          </button>
+          <button
+            class="button button--secondary"
+            data-preferred-balance-plan="annual_prepaid"
+            hidden
+          >
+            Pay $200 Annual Charge with Creator Balance
+          </button>
+          <button class="button button--secondary" id="creator-preferred-monthly-stripe">
+            Start 12-Month Commitment with Automatic $20 Stripe Installments
+          </button>
+          <button class="button button--secondary" id="creator-preferred-annual-stripe">
+            Pay $200 Annual Prepaid with Stripe
+          </button>
+          <button class="button button--secondary" id="creator-preferred-do-not-renew" hidden>
+            Do Not Renew After Current Commitment
+          </button>
+          <p class="account-help" id="creator-preferred-balance-guidance"></p>
+          <p id="creator-preferred-status" role="status"></p>
+        </section>
+        <section class="account-card" id="creator-closure" hidden>
+          <h2>Close Creator Account</h2>
+          <p>Closing stops selling and pauses listings without deleting marketplace history. Existing customers keep their purchases and downloads. Your ordinary customer account, My Library, and order history remain available.</p>
+          <p>Legitimate Creator earnings remain owed. Pending, held, disputed, reserved, or negative balances can delay completion. Annual prepaid Creator services are not refunded or credited, and existing monthly commitment obligations are not forgiven. No new renewal commitment will begin.</p>
+          <p id="creator-closure-status"></p>
+          <div id="creator-closure-blockers"></div>
+          <form class="account-form" id="creator-closure-form">
+            <label>Optional reason <textarea name="reason"></textarea></label>
+            <label>Type CLOSE to confirm <input name="confirmation" autocomplete="off" required /></label>
+            <button class="button button--secondary">Close Creator Account</button>
+          </form>
+          <button class="button button--secondary" id="creator-closure-refresh" type="button">Refresh closure status</button>
+          <p id="creator-closure-result" role="status"></p>
+        </section>
+        <section class="account-card" id="creator-remediations" hidden>
+          <h2>Product Remediation</h2>
+          <p>
+            Products listed here remain delisted while an objective correction
+            is reviewed.
+          </p>
+          <div id="creator-remediation-list"></div>
+        </section>
+
+
         <section class="account-card" id="creator-profile" hidden>
           <h2>Creator Profile</h2>
           <form id="creator-profile-form" class="account-form">
