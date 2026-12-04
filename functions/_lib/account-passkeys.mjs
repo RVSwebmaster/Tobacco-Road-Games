@@ -29,7 +29,7 @@ export async function handlePasskeyRequest(request, env, options = {}) {
   if (action === "login-options" || action === "login") {
     if (!(await allowRateLimit(db, request, "passkey_login", "anonymous", options))) return response({ error: { code: "rate_limited", message: "Too many passkey attempts. Please wait and try again." } }, 429);
   }
-  if (action === "login-options") return loginOptions(db, request, options);
+  if (action === "login-options") return loginOptions(db, request, env, options);
   const parsed = await readBody(request);
   if (!parsed) return response({ error: { code: "invalid_request" } }, 400);
 
@@ -40,17 +40,17 @@ export async function handlePasskeyRequest(request, env, options = {}) {
   if (action === "registration-options" || action === "register") {
     if (!(await allowRateLimit(db, request, "passkey_registration", sessionResult.user.id, options))) return response({ error: { code: "rate_limited", message: "Too many passkey registration attempts. Please wait and try again." } }, 429);
   }
-  if (action === "registration-options") return registrationOptions(db, sessionResult, request, options);
-  if (action === "register") return register(db, sessionResult, parsed, request, options);
+  if (action === "registration-options") return registrationOptions(db, sessionResult, request, env, options);
+  if (action === "register") return register(db, sessionResult, parsed, request, env, options);
   if (action === "remove") return remove(db, sessionResult, parsed);
   if (action === "list") return list(db, sessionResult);
   return response({ error: { code: "not_found" } }, 404);
 }
 
-async function registrationOptions(db, session, request, options) {
+async function registrationOptions(db, session, request, env, options) {
   const user = session.user;
   const excluded = await db.prepare("SELECT credential_id, transports FROM account_passkeys WHERE user_id=?").bind(user.id).all();
-  const rpID = new URL(request.url).hostname;
+  const rpID = getRelyingPartyId(request, env);
   const generated = await generateRegistrationOptions({
     rpName: "Tobacco Road Games",
     rpID,
@@ -64,7 +64,7 @@ async function registrationOptions(db, session, request, options) {
   return saveChallenge(db, user.id, "registration", generated, options);
 }
 
-async function register(db, session, body, request, options) {
+async function register(db, session, body, request, env, options) {
   const challengeId = bounded(body.challengeId, 80);
   if (!challengeId) return response({ error: { code: "invalid_request" } }, 400);
   const challenge = await consumeChallenge(db, challengeId, session.user.id, "registration", options);
@@ -74,7 +74,7 @@ async function register(db, session, body, request, options) {
       response: body.credential,
       expectedChallenge: challenge.challenge,
       expectedOrigin: new URL(request.url).origin,
-      expectedRPID: new URL(request.url).hostname,
+      expectedRPID: getRelyingPartyId(request, env),
       requireUserVerification: true
     });
     const info = verification.registrationInfo;
@@ -90,16 +90,16 @@ async function register(db, session, body, request, options) {
   }
 }
 
-async function loginOptions(db, request, options) {
+async function loginOptions(db, request, env, options) {
   const generated = await generateAuthenticationOptions({
-    rpID: new URL(request.url).hostname,
+    rpID: getRelyingPartyId(request, env),
     userVerification: "required",
     allowCredentials: []
   });
   return saveChallenge(db, null, "authentication", generated, options);
 }
 
-async function login(db, request, body, options) {
+async function login(db, request, body, env, options) {
   const challengeId = bounded(body.challengeId, 80);
   const credentialId = bounded(body.credential?.id, 2048);
   if (!challengeId || !credentialId) return response({ error: { code: "invalid_request" } }, 400);
@@ -113,7 +113,7 @@ async function login(db, request, body, options) {
       response: body.credential,
       expectedChallenge: challenge.challenge,
       expectedOrigin: new URL(request.url).origin,
-      expectedRPID: new URL(request.url).hostname,
+      expectedRPID: getRelyingPartyId(request, env),
       credential: { id: row.credential_id, publicKey: fromBase64Url(row.public_key), counter: row.sign_count, transports: parseTransports(row.transports) },
       requireUserVerification: true
     });
@@ -176,3 +176,16 @@ function toBase64Url(bytes) { let binary=""; for (const byte of bytes) binary+=S
 function fromBase64Url(value) { const binary=atob(value.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((value.length+3)%4)); return Uint8Array.from(binary, (character)=>character.charCodeAt(0)); }
 function nowMs(options={}) { return Number.isFinite(options.nowMs) ? Number(options.nowMs) : Date.now(); }
 function nowIso(options={}) { return new Date(nowMs(options)).toISOString(); }
+function getRelyingPartyId(request, env = {}) {
+  const requestHost = new URL(request.url).hostname.toLowerCase();
+  const configuredOrigin = String(env.PUBLIC_SITE_ORIGIN || "").trim();
+  if (!configuredOrigin) return requestHost;
+  let configured;
+  try { configured = new URL(configuredOrigin); }
+  catch { throw new Error("PUBLIC_SITE_ORIGIN is not a valid relying-party origin."); }
+  const rpID = configured.hostname.toLowerCase();
+  if (configured.protocol !== "https:" || configured.username || configured.password || (requestHost !== rpID && !requestHost.endsWith(`.${rpID}`))) {
+    throw new Error("The request host is outside the configured relying-party domain.");
+  }
+  return rpID;
+}

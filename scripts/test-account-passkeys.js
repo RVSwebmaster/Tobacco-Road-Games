@@ -21,7 +21,7 @@ async function main() {
   database.prepare("INSERT INTO users (id,email_normalized,status,role,created_at,updated_at) VALUES (?,?, 'active','user',?,?)").run(userId,"passkey@example.test",now,now);
   database.prepare("INSERT INTO sessions (id,user_id,token_hash,csrf_token_hash,created_at,expires_at,last_seen_at) VALUES (?,?,?,?,?,?,?)")
     .run("passkey-test-session",userId,await auth.hashToken(sessionToken),await auth.hashToken(csrfToken),now,new Date(Date.now()+3600000).toISOString(),now);
-  const env = { TRG_ORDERS: d1(database) };
+  const env = { TRG_ORDERS: d1(database), PUBLIC_SITE_ORIGIN: ORIGIN };
   const request = (action, body={}) => new Request(`${ORIGIN}/api/auth/passkey/${action}`, {
     method:"POST",headers:{origin:ORIGIN,"content-type":"application/json","x-csrf-token":csrfToken,cookie:`__Host-trg_session=${sessionToken}; trg_account_csrf=${csrfToken}`},body:JSON.stringify(body)
   });
@@ -31,6 +31,7 @@ async function main() {
   assert.equal(registration.options.authenticatorSelection.authenticatorAttachment,"platform");
   assert.equal(registration.options.authenticatorSelection.residentKey,"required");
   assert.equal(registration.options.authenticatorSelection.userVerification,"required");
+  assert.equal(registration.options.rp.id,"tobaccoroadgames.com");
   assert.ok(registration.challengeId);
   const invalid = await auth.handleAccountAuthRequest(request("register",{challengeId:registration.challengeId,credential:{}}),env);
   assert.equal(invalid.status,400,"Malformed registration responses are rejected.");
@@ -41,6 +42,7 @@ async function main() {
   const loginOptions=await loginResponse.json();
   assert.equal(loginOptions.options.userVerification,"required");
   assert.deepEqual(loginOptions.options.allowCredentials,[]);
+  assert.equal(loginOptions.options.rpId,"tobaccoroadgames.com");
   console.log("Device-bound passkey option and one-time challenge tests passed.");
 }
 
