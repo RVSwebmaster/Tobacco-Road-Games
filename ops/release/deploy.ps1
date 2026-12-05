@@ -163,8 +163,15 @@ function Invoke-ReleaseMigrations {
       if (-not $migrationPath.StartsWith($SourceDirectory, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Migration path escaped the immutable source archive." }
       $migrationArgs = @("wrangler", "d1", "execute", $migration.databaseBinding, "--remote", "--file", $migrationPath, "--yes", "--cwd", $SourceDirectory)
       if ($TargetName -ne "preview") { $migrationArgs += @("--env", "production") }
-      & npx @migrationArgs
-      if ($LASTEXITCODE -ne 0) { throw "Migration $($migration.id) failed on $TargetName D1; deployment stopped." }
+      $previousErrorActionPreference = $ErrorActionPreference
+      try {
+        $ErrorActionPreference = "Continue"
+        & npx @migrationArgs
+        $migrationExitCode = $LASTEXITCODE
+      } finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+      }
+      if ($migrationExitCode -ne 0) { throw "Migration $($migration.id) failed on $TargetName D1; deployment stopped." }
       $outcome = "applied"
       $state = Get-MigrationSchemaState -Migration $migration -TargetName $TargetName -SourceDirectory $SourceDirectory
       if (-not $state.AllPostconditionsPresent) { throw "Migration $($migration.id) did not satisfy all $TargetName schema postconditions." }
