@@ -78,8 +78,15 @@ function Get-MigrationSchemaState {
   $query = "$($selects -join ' UNION ALL ') ORDER BY kind,object_name,detail"
   $queryArgs = @("wrangler", "d1", "execute", $Migration.databaseBinding, "--remote", "--command", $query, "--json", "--cwd", $SourceDirectory)
   if ($TargetName -ne "preview") { $queryArgs += @("--env", "production") }
-  $output = & npx @queryArgs 2>$null
-  if ($LASTEXITCODE -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id)." }
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = "Continue"
+    $output = & npx @queryArgs 2>$null
+    $schemaQueryExitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
+  if ($schemaQueryExitCode -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id)." }
   try { $responses = @(($output | Out-String) | ConvertFrom-Json -ErrorAction Stop) }
   catch { throw "Wrangler returned unreadable schema JSON for $TargetName migration $($Migration.id)." }
   if ($responses.Count -ne 1 -or $responses[0].success -ne $true) {
@@ -229,6 +236,24 @@ if (-not (Test-Path -LiteralPath $configPath)) { throw "Cloudflare did not write
 # Wrangler can emit an empty placement table which its deploy parser rejects; remove only that empty temp table.
 $configText = Get-Content -LiteralPath $configPath -Raw
 $configText = [regex]::Replace($configText, '(?m)^\[placement\]\s*(?=\r?\n|$)', "")
+if ($Target -ne "preview") {
+  $productionVarsSection = [regex]::Match($configText, '(?ms)^\[env\.production\.vars\]\s*(?<body>.*?)(?=^\[|\z)')
+  if (-not $productionVarsSection.Success) { throw "Downloaded $Target config has no env.production.vars section." }
+  $productionVarsBody = $productionVarsSection.Groups["body"].Value.TrimEnd()
+  $missingProductionVars = @()
+  foreach ($variable in $targetConfig.vars.production.PSObject.Properties) {
+    $escapedName = [regex]::Escape($variable.Name)
+    if ($productionVarsBody -notmatch "(?m)^$escapedName\s*=") {
+      $encodedValue = ConvertTo-Json -InputObject ([string]$variable.Value) -Compress
+      $missingProductionVars += "$($variable.Name) = $encodedValue"
+    }
+  }
+  if ($missingProductionVars.Count -gt 0) {
+    $normalizedSection = $productionVarsSection.Value.TrimEnd() + "`n" + ($missingProductionVars -join "`n") + "`n"
+    $configText = $configText.Substring(0, $productionVarsSection.Index) + $normalizedSection +
+      $configText.Substring($productionVarsSection.Index + $productionVarsSection.Length)
+  }
+}
 [System.IO.File]::WriteAllText($configPath, $configText, $utf8NoBom)
 node.exe $pipeline check-environment --target $Target --config $configPath
 if ($LASTEXITCODE -ne 0) { throw "Target Pages bindings or variables do not match ops/release/environments.json." }
