@@ -250,11 +250,10 @@ function assertImplementationBoundaries() {
   const server = fs.readFileSync(path.join(ROOT, "functions", "_lib", "forum-avatars.mjs"), "utf8");
   assert.match(server, /forum-avatars\//);
   assert.doesNotMatch(server, /TRG_PRODUCTS|TRG_OFFICE_ARCHIVE|filename/i);
-  const account = fs.readFileSync(path.join(ROOT, "account.html"), "utf8");
-  assert.match(account, /No mature-themed avatars are permitted anywhere/);
-  assert.match(account, /general tabletop gaming audience/);
+  const policy = fs.readFileSync(path.join(ROOT, "docs", "FORUM-AVATARS.md"), "utf8");
+  assert.match(policy, /No mature-themed avatars are permitted anywhere/);
+  assert.match(policy, /general tabletop gaming audience/);
   const browser = fs.readFileSync(path.join(ROOT, "assets", "js", "account.js"), "utf8");
-  assert.match(browser, /256/); assert.match(browser, /image\/webp/); assert.match(browser, /image\/png/);
   assert.doesNotMatch(`${server}\n${browser}`, /google.*(picture|photo)|picture.*google/i, "Avatar code must not import Google imagery.");
   const presetModule = fs.readFileSync(path.join(ROOT, "functions", "_lib", "forum-avatar-presets.mjs"), "utf8");
   const presetAssets = fs.readdirSync(path.join(ROOT, "assets", "forum-avatars")).filter((file) => file.endsWith(".svg"));

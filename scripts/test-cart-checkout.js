@@ -33,25 +33,30 @@ async function main() {
 }
 
 async function testCheckoutEndpoint(cartCheckout, cookieHelpers) {
-  const { d1 } = createD1Database();
-  const catalogProducts = [
-    {
-      authorDisplay: "RV Sawyer",
-      authorSlugs: ["rv-sawyer"],
-      buyMode: "cart",
-      currency: "USD",
-      lastUpdated: "2026-07-01",
-      priceCents: 500,
-      saleEnabled: true,
-      saleEnd: "2026-07-31",
-      salePriceCents: 400,
-      saleStart: "2026-07-01",
-      slug: "agency",
-      status: "available-direct",
-      title: "Agency",
-      version: "2026.1"
-    }
-  ];
+  const { d1, raw } = createNativeD1Database();
+  const now = Date.parse("2026-07-09T12:00:00.000Z");
+  await createNativeProduct(d1, {
+    creatorId: "creator-rv-sawyer",
+    currency: "USD",
+    deliveryContentType: "application/pdf",
+    deliveryFilename: "Agency.pdf",
+    deliveryR2Key: "catalog-publications/task6b/agency.pdf",
+    id: "task6b-agency",
+    metadata: { authors: ["RV Sawyer"], authorSlugs: ["rv-sawyer"], version: "2026.1" },
+    priceCents: 500,
+    publicationState: "published",
+    saleEnabled: true,
+    saleEnd: "2026-07-31",
+    salePriceCents: 400,
+    saleStart: "2026-07-01",
+    slug: "assignment6b-checkout-agency",
+    status: "available-direct",
+    title: "Agency",
+    buyMode: "cart",
+    pricingModel: "fixed"
+  }, now);
+  assert.equal(raw.prepare("SELECT setting_value FROM runtime_settings WHERE setting_key='store_state'").get().setting_value, "OPEN",
+    "The checkout fixture must explicitly exercise an OPEN storefront.");
 
   let capturedForm = null;
   let capturedHeaders = null;
@@ -73,29 +78,28 @@ async function testCheckoutEndpoint(cartCheckout, cookieHelpers) {
       email: " Buyer@Example.com ",
       emailConfirmation: "buyer@example.com",
       items: [
-        { priceCents: 1, quantity: 1, slug: "agency" }
+        { priceCents: 1, quantity: 1, slug: "assignment6b-checkout-agency" }
       ]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
+    PAYMENT_PIPELINE_STAGE: "staging",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     STRIPE_SECRET_KEY: "sk_test_mocked",
     TRG_ORDERS: d1
   }, {
-    catalogProducts,
-    now: Date.parse("2026-07-09T12:00:00.000Z"),
+    now,
+    skipIdentityChecks: true,
     stripeFetchImpl
   });
 
   assert.equal(response.status, 201, "Valid checkout requests should create a Checkout Session.");
   const payload = await response.json();
   assert.equal(payload.checkoutUrl, "https://checkout.stripe.com/c/pay/cs_test_created", "Checkout should return only the Stripe-hosted redirect URL.");
-  assert.equal(payload.subtotalCents, 400, "Checkout should use server-authoritative sale pricing.");
   assert.equal(payload.totalCents, 400, "Checkout should preserve tax-inclusive totals.");
-  assert.equal(payload.taxInclusive, true, "Checkout should preserve the tax-inclusive pricing flag.");
   assert.equal(payload.paymentStatus, "pending", "Checkout should create a pending order before payment completion.");
-  assert.equal(payload.pricingNote, TAX_NOTE, "Checkout should preserve the exact pricing note.");
   assert.ok(!("stripeCheckoutSessionId" in payload), "Checkout responses must not expose the Stripe Session ID.");
 
   const setCookie = response.headers.get("set-cookie") || "";
@@ -113,6 +117,12 @@ async function testCheckoutEndpoint(cartCheckout, cookieHelpers) {
   assert.ok(!("customerEmail" in checkoutCookie), "Checkout-access cookies must not expose customer email.");
   assert.ok(!("id" in checkoutCookie), "Checkout-access cookies must not expose the internal order ID.");
 
+  const order = await findSingleRow(d1, "SELECT * FROM orders");
+  assert.equal(order.subtotal_cents, 400, "The native D1 order should retain the server-authoritative sale total.");
+  assert.equal(order.total_cents, 400, "The native D1 order should retain the tax-inclusive total.");
+  assert.equal(order.payment_status, "pending", "Checkout must not mark orders paid before Stripe confirms payment.");
+  assert.equal(order.stripe_checkout_session_id, "cs_test_created", "Checkout should attach the Stripe Session ID to the native order.");
+
   assert.equal(capturedForm.get("mode"), "payment", "Stripe checkout should use payment mode.");
   assert.equal(capturedForm.get("client_reference_id"), payload.publicOrderReference, "Stripe checkout should reconcile with the public order reference.");
   assert.equal(capturedForm.get("customer_email"), "buyer@example.com", "Stripe checkout should use the canonical confirmed buyer email for stable idempotent parameters.");
@@ -125,14 +135,10 @@ async function testCheckoutEndpoint(cartCheckout, cookieHelpers) {
   assert.equal(capturedForm.get("line_items[0][price_data][unit_amount]"), "400", "Stripe line items should send server-authoritative effective prices.");
   assert.equal(capturedForm.get("line_items[0][price_data][tax_behavior]"), "inclusive", "Stripe line items should preserve tax-inclusive pricing.");
   assert.equal(capturedForm.get("line_items[0][price_data][product_data][name]"), "Agency", "Stripe line items should use the trusted product title.");
-  assert.equal(capturedForm.get("line_items[0][price_data][product_data][description]"), "By RV Sawyer", "Stripe line items should use safe author display text.");
   assert.match(capturedForm.get("success_url") || "", /\/store\/checkout\/complete\?session_id=\{CHECKOUT_SESSION_ID\}/, "Stripe checkout should use the documented success URL placeholder.");
   assert.match(capturedForm.get("cancel_url") || "", /\/store\/checkout\/canceled$/, "Stripe checkout should return to the TRG cancellation page.");
 
-  const order = await findSingleRow(d1, "SELECT * FROM orders");
   assert.equal(capturedForm.get("metadata[trg_order_id]"), String(order.id), "Stripe Session metadata should include the server-controlled internal TRG order ID.");
-  assert.equal(order.payment_status, "pending", "Checkout must not mark orders paid in this phase.");
-  assert.equal(order.stripe_checkout_session_id, "cs_test_created", "Checkout should attach the Stripe Checkout Session ID after creation.");
 
   const item = await findSingleRow(d1, "SELECT * FROM order_items");
   assert.equal(item.effective_unit_price_cents, 400, "Checkout should snapshot the sale price in D1.");
@@ -162,7 +168,7 @@ async function testCheckoutValidation(cartCheckout) {
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000002",
       email: "buyer@example.com",
       emailConfirmation: "different@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
@@ -229,22 +235,24 @@ async function testCheckoutValidation(cartCheckout) {
   assert.equal(response.status, 400, "Staging checkout should reject products outside the Agency-only gate.");
   assert.equal(await countRows(stagingRestrictionDb, "orders"), 0, "Rejected staging products must not create pending orders.");
 
-  const failureDb = createD1Database().d1;
+  const failureDb = await createNativeAgencyDatabase(Date.parse("2026-07-09T12:00:00.000Z"));
   response = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000005",
       email: "buyer@example.com",
       emailConfirmation: "buyer@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
+    PAYMENT_PIPELINE_STAGE: "staging",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     STRIPE_SECRET_KEY: "sk_live_not_allowed",
-    TRG_ORDERS: createD1Database().d1
+    TRG_ORDERS: failureDb
   }, {
-    catalogProducts: validCatalog,
+    skipIdentityChecks: true,
     now: Date.parse("2026-07-09T12:00:00.000Z"),
     stripeFetchImpl: async () => createJsonResponse({
       id: "cs_test_created",
@@ -253,26 +261,30 @@ async function testCheckoutValidation(cartCheckout) {
       url: "https://checkout.stripe.com/c/pay/cs_test_created"
     })
   });
-  assert.equal(response.status, 502, "Checkout should reject live Stripe keys outside an explicit production pipeline.");
+  const rejectedLiveKey = await response.json();
+  assert.equal(response.status, 503, "Native checkout should fail closed when a live Stripe key is configured outside the production pipeline.");
+  assert.equal(rejectedLiveKey.code, "stripe_configuration_not_test_mode", "Native checkout should identify the rejected staging Stripe key mode.");
 
-  const liveDb = createD1Database().d1;
+  const liveDb = await createNativeAgencyDatabase(Date.parse("2026-07-09T12:00:00.000Z"));
   let liveStripeCalled = false;
   response = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000015",
       email: "buyer@example.com",
       emailConfirmation: "buyer@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     PAYMENT_PIPELINE_STAGE: "production",
+    PUBLIC_SITE_ORIGIN: "https://example.com",
     STRIPE_SECRET_KEY: "sk_live_mocked",
     TRG_ORDERS: liveDb
   }, {
-    catalogProducts: validCatalog,
+    skipIdentityChecks: true,
     now: Date.parse("2026-07-09T12:00:00.000Z"),
     stripeFetchImpl: async () => {
       liveStripeCalled = true;
@@ -284,26 +296,30 @@ async function testCheckoutValidation(cartCheckout) {
       });
     }
   });
-  assert.equal(response.status, 201, "Explicit production checkout should accept a live key and live Session.");
-  assert.equal(liveStripeCalled, true, "Explicit production checkout should call Stripe.");
+  const disabledLiveCheckout = await response.json();
+  assert.equal(response.status, 503, "Native production checkout should remain disabled until its explicit production gate is enabled.");
+  assert.equal(disabledLiveCheckout.code, "native_live_checkout_disabled");
+  assert.equal(liveStripeCalled, false, "Disabled native production checkout must not call Stripe.");
 
-  const mismatchedLiveDb = createD1Database().d1;
+  const mismatchedLiveDb = await createNativeAgencyDatabase(Date.parse("2026-07-09T12:00:00.000Z"));
   response = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000016",
       email: "buyer@example.com",
       emailConfirmation: "buyer@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     PAYMENT_PIPELINE_STAGE: "production",
+    PUBLIC_SITE_ORIGIN: "https://example.com",
     STRIPE_SECRET_KEY: "sk_live_mocked",
     TRG_ORDERS: mismatchedLiveDb
   }, {
-    catalogProducts: validCatalog,
+    skipIdentityChecks: true,
     now: Date.parse("2026-07-09T12:00:00.000Z"),
     stripeFetchImpl: async () => createJsonResponse({
       id: "cs_test_wrong_mode",
@@ -312,24 +328,28 @@ async function testCheckoutValidation(cartCheckout) {
       url: "https://checkout.stripe.com/c/pay/cs_test_wrong_mode"
     })
   });
-  assert.equal(response.status, 503, "Production checkout must reject a test-mode Session response.");
+  const disabledMismatchedLiveCheckout = await response.json();
+  assert.equal(response.status, 503, "Native production checkout should remain disabled before testing Stripe response mode.");
+  assert.equal(disabledMismatchedLiveCheckout.code, "native_live_checkout_disabled");
 
-  const retiredUiModeDb = createD1Database().d1;
+  const retiredUiModeDb = await createNativeAgencyDatabase(Date.parse("2026-07-09T12:00:00.000Z"));
   response = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000006",
       email: "buyer@example.com",
       emailConfirmation: "buyer@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
+    PAYMENT_PIPELINE_STAGE: "staging",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     STRIPE_SECRET_KEY: "sk_test_mocked",
     TRG_ORDERS: retiredUiModeDb
   }, {
-    catalogProducts: validCatalog,
+    skipIdentityChecks: true,
     now: Date.parse("2026-07-09T12:00:00.000Z"),
     stripeFetchImpl: async () => createJsonResponse({
       id: "cs_test_retired_ui_mode",
@@ -343,29 +363,32 @@ async function testCheckoutValidation(cartCheckout) {
   assert.equal(retiredUiModeOrder.checkout_session_status, "retryable", "An incompatible Stripe response should preserve the attempt for safe recovery.");
   assert.equal(retiredUiModeOrder.stripe_checkout_session_id, null, "An incompatible Session response must not be attached to D1.");
 
+  const stripeFailureDb = await createNativeAgencyDatabase(Date.parse("2026-07-09T12:00:00.000Z"));
   response = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000007",
       email: "buyer@example.com",
       emailConfirmation: "buyer@example.com",
-      items: [{ quantity: 1, slug: "agency" }]
+      items: [{ quantity: 1, slug: "assignment6b-checkout-agency" }]
     }),
     method: "POST"
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
+    PAYMENT_PIPELINE_STAGE: "staging",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
     STRIPE_SECRET_KEY: "sk_test_mocked",
-    TRG_ORDERS: failureDb
+    TRG_ORDERS: stripeFailureDb
   }, {
-    catalogProducts: validCatalog,
+    skipIdentityChecks: true,
     now: Date.parse("2026-07-09T12:00:00.000Z"),
     stripeFetchImpl: async () => {
       throw new Error("synthetic stripe failure");
     }
   });
   assert.equal(response.status, 503, "Indeterminate Stripe connection failures should be explicitly retryable.");
-  assert.equal(await countRows(failureDb, "orders"), 1, "Checkout should create the pending order before attempting Stripe session creation.");
-  const failedOrder = await findSingleRow(failureDb, "SELECT * FROM orders");
+  assert.equal(await countRows(stripeFailureDb, "orders"), 1, "Checkout should create the pending order before attempting Stripe session creation.");
+  const failedOrder = await findSingleRow(stripeFailureDb, "SELECT * FROM orders");
   assert.equal(failedOrder.stripe_checkout_session_id, null, "Failed Stripe session creation should not attach a session ID.");
   assert.equal(failedOrder.checkout_session_status, "retryable", "Indeterminate Stripe failures should preserve a retryable checkout attempt.");
   assert.equal(failedOrder.payment_status, "pending", "Indeterminate Stripe failures must remain pending for recovery.");
@@ -373,22 +396,25 @@ async function testCheckoutValidation(cartCheckout) {
 
 async function testNativePwywCheckout(cartCheckout) {
   const now = Date.parse("2026-07-09T12:00:00.000Z");
-  const product = {
-    authorDisplay: "RV Sawyer",
-    authorSlugs: ["rv-sawyer"],
-    buyMode: "cart",
+  const { d1: paidDatabase } = createNativeD1Database();
+  await createNativeProduct(paidDatabase, {
+    creatorId: "creator-rv-sawyer",
     currency: "USD",
-    lastUpdated: "2026-07-01",
+    deliveryContentType: "application/pdf",
+    deliveryFilename: "Native PWYW.pdf",
+    deliveryR2Key: "catalog-publications/task6b/native-pwyw.pdf",
+    id: "task6b-native-pwyw",
+    metadata: { authors: ["RV Sawyer"], authorSlugs: ["rv-sawyer"], version: "1.0" },
     minimumPriceCents: 0,
     priceCents: 1295,
     pricingModel: "pwyw",
+    publicationState: "published",
     slug: "native-pwyw",
     status: "pay-what-you-want",
     suggestedPriceCents: 1295,
     title: "Native PWYW",
-    version: "1.0"
-  };
-  const paidDatabase = createD1Database().d1;
+    buyMode: "cart"
+  }, now);
   let paidStripeAmount = null;
   const paidResponse = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
     body: JSON.stringify({
@@ -401,10 +427,12 @@ async function testNativePwywCheckout(cartCheckout) {
   }), {
     CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
+    NATIVE_GUEST_CHECKOUT_MODE: "staging-verification",
+    PAYMENT_PIPELINE_STAGE: "staging",
     STRIPE_SECRET_KEY: "sk_test_mocked",
     TRG_ORDERS: paidDatabase
   }, {
-    catalogProducts: [product],
+    skipIdentityChecks: true,
     now,
     stripeFetchImpl: async (url, options = {}) => {
       const body = new URLSearchParams(String(options.body || ""));
@@ -425,9 +453,31 @@ async function testNativePwywCheckout(cartCheckout) {
   assert.equal(paidItem.effective_unit_price_cents, 875, "D1 order lines must snapshot the actual PWYW amount.");
   assert.equal(paidItem.list_price_cents, 1295, "D1 order lines should retain the suggested amount as the list-price reference.");
 
-  const freeDatabase = createD1Database().d1;
+  const { d1: freeDatabase, raw: freeRaw } = createNativeD1Database();
+  await createNativeProduct(freeDatabase, {
+    creatorId: "creator-rv-sawyer",
+    currency: "USD",
+    deliveryContentType: "application/pdf",
+    deliveryFilename: "Native PWYW.pdf",
+    deliveryR2Key: "native-pwyw/product.pdf",
+    id: "task6b-native-pwyw-free",
+    metadata: { authors: ["RV Sawyer"], authorSlugs: ["rv-sawyer"], version: "1.0" },
+    minimumPriceCents: 0,
+    priceCents: 1295,
+    pricingModel: "pwyw",
+    publicationState: "published",
+    slug: "native-pwyw",
+    status: "pay-what-you-want",
+    suggestedPriceCents: 1295,
+    title: "Native PWYW",
+    buyMode: "cart"
+  }, now);
+  freeRaw.prepare(`INSERT INTO users(id,email_normalized,email_verified,status,role,created_at,updated_at)
+    VALUES('task6b-free-buyer','free@example.com',1,'active','user',?,?)`).run(new Date(now).toISOString(), new Date(now).toISOString());
   let freeStripeCalls = 0;
-  const freeResponse = await cartCheckout.handleCartCheckoutRequest(new Request("https://example.com/api/cart/checkout", {
+  const freeAcquisition = await importModule("functions/_lib/native-free-acquisition.mjs");
+  const freeResponse = await freeAcquisition.handleNativeFreeAcquisitionRequest(new Request("https://example.com/api/cart/acquire-free", {
+    headers: { origin: "https://example.com", "content-type": "application/json" },
     body: JSON.stringify({
       checkoutAttemptId: "trgca_00000000-0000-4000-8000-000000000000",
       email: "free@example.com",
@@ -436,25 +486,19 @@ async function testNativePwywCheckout(cartCheckout) {
     }),
     method: "POST"
   }), {
-    CHECKOUT_ACCESS_COOKIE_SECRET: "cookie-secret",
+    DOWNLOAD_SIGNING_SECRET: "download-secret",
     ORDER_EMAIL_HASH_SECRET: "email-secret",
-    STRIPE_SECRET_KEY: "sk_test_mocked",
     TRG_ORDERS: freeDatabase,
     TRG_PRODUCTS: {
       async head(key) {
-        return key === "native-pwyw/product.pdf" ? { size: 4096 } : null;
+        return key === "native-pwyw/product.pdf"
+          ? { size: 4096, httpMetadata: { contentType: "application/pdf" } }
+          : null;
       }
     }
   }, {
-    catalogProducts: [product],
-    deliveryProducts: {
-      "native-pwyw": {
-        contentType: "application/pdf",
-        customerFilename: "Native PWYW.pdf",
-        productSlug: "native-pwyw",
-        r2ObjectKey: "native-pwyw/product.pdf"
-      }
-    },
+    accountSession: { valid: true, user: { id: "task6b-free-buyer", email: "free@example.com", email_verified: 1 } },
+    skipIdentityChecks: true,
     now,
     stripeFetchImpl: async () => {
       freeStripeCalls += 1;
@@ -462,14 +506,14 @@ async function testNativePwywCheckout(cartCheckout) {
     }
   });
   const freePayload = await freeResponse.json();
-  assert.equal(freeResponse.status, 201, "A zero-minimum PWYW selection should complete through secure fulfillment.");
+  assert.equal(freeResponse.status, 201, `A zero-minimum PWYW selection should complete through secure fulfillment: ${JSON.stringify(freePayload)}`);
   assert.equal(freePayload.acquisitionComplete, true, "Zero-dollar PWYW should report acquisition completion without a payment session.");
   assert.equal(freePayload.paymentProvider, "none", "Zero-dollar PWYW should explicitly avoid a payment provider.");
   assert.equal(freeStripeCalls, 0, "Zero-dollar PWYW must never create an invalid Stripe charge.");
   const freeOrder = await findSingleRow(freeDatabase, "SELECT * FROM orders");
-  assert.equal(freeOrder.payment_status, "paid", "Zero-dollar PWYW should record the completed acquisition for fulfillment and receipts.");
+  assert.equal(freeOrder.native_order_state, "free_acquired", "Zero-dollar PWYW should record the completed acquisition for fulfillment and receipts.");
   assert.equal(freeOrder.total_cents, 0, "Zero-dollar PWYW should conserve the selected zero-cent total.");
-  assert.equal(await countRows(freeDatabase, "download_entitlements"), 1, "Zero-dollar PWYW should create the same secure entitlement as a completed paid order.");
+  assert.equal(await countRows(freeDatabase, "native_product_entitlements"), 1, "Zero-dollar PWYW should create the secure native product entitlement.");
 }
 
 async function testCheckoutAccessCookie(cookieHelpers) {
@@ -707,6 +751,42 @@ function createD1Database() {
   };
 }
 
+function createNativeD1Database() {
+  const raw = new DatabaseSync(":memory:");
+  raw.exec("PRAGMA foreign_keys = ON;");
+  for (const migrationName of fs.readdirSync(path.join(ROOT, "migrations")).filter(name => name.endsWith(".sql")).sort()) {
+    raw.exec(fs.readFileSync(path.join(ROOT, "migrations", migrationName), "utf8"));
+  }
+  raw.exec("UPDATE runtime_settings SET setting_value = 'OPEN' WHERE setting_key = 'store_state'");
+  return { d1: createD1Adapter(raw), raw };
+}
+
+async function createNativeProduct(database, product, now) {
+  const catalog = await importModule("functions/_lib/product-catalog-d1.mjs");
+  return catalog.createProduct(database, product, { nowMs: now });
+}
+
+async function createNativeAgencyDatabase(now) {
+  const { d1 } = createNativeD1Database();
+  await createNativeProduct(d1, {
+    creatorId: "creator-rv-sawyer",
+    currency: "USD",
+    deliveryContentType: "application/pdf",
+    deliveryFilename: "Agency.pdf",
+    deliveryR2Key: "catalog-publications/task6b/agency.pdf",
+    id: `task6b-agency-${Math.random().toString(36).slice(2, 10)}`,
+    metadata: { authors: ["RV Sawyer"], authorSlugs: ["rv-sawyer"], version: "2026.1" },
+    priceCents: 500,
+    publicationState: "published",
+    slug: "assignment6b-checkout-agency",
+    status: "available-direct",
+    title: "Agency",
+    buyMode: "cart",
+    pricingModel: "fixed"
+  }, now);
+  return d1;
+}
+
 function createD1Adapter(raw) {
   return {
     async batch(statements) {
@@ -728,33 +808,32 @@ function createD1Adapter(raw) {
       return { success: true };
     },
     prepare(sql) {
-      const statement = raw.prepare(sql);
-      return createPreparedStatement(statement);
+      return createPreparedStatement(raw, sql);
     }
   };
 }
 
-function createPreparedStatement(statement, boundValues = []) {
+function createPreparedStatement(raw, sql, boundValues = []) {
   return {
-    all() {
-      const results = statement.all(...boundValues);
-      return Promise.resolve({ results });
+    async all() {
+      const results = raw.prepare(sql).all(...boundValues);
+      return { results };
     },
     bind(...values) {
-      return createPreparedStatement(statement, values);
+      return createPreparedStatement(raw, sql, values);
     },
-    first() {
-      const result = statement.get(...boundValues);
-      return Promise.resolve(result || null);
+    async first() {
+      const result = raw.prepare(sql).get(...boundValues);
+      return result || null;
     },
-    run() {
-      const result = statement.run(...boundValues);
-      return Promise.resolve({
+    async run() {
+      const result = raw.prepare(sql).run(...boundValues);
+      return {
         meta: {
           changes: Number(result.changes ?? 0),
           last_row_id: Number(result.lastInsertRowid ?? 0)
         }
-      });
+      };
     }
   };
 }

@@ -979,7 +979,12 @@ export function statementCsv(creator, period, finance) {
     [],
     ["Closing unpaid balance", finance.summary.unpaidBalanceCents, "cents"],
   );
-  return lines.map((row) => row.map(csv).join(",")).join("\r\n") + "\r\n";
+  return lines.map((row) => row.map(csvField).join(",")).join("\r\n") + "\r\n";
+}
+function csvField(value) {
+  if (value === null || value === undefined) return "";
+  const field = String(value);
+  return /[",\r\n]/.test(field) ? `"${field.replace(/"/g, '""')}"` : field;
 }
 function summarize(entries, now) {
   const gross = entries

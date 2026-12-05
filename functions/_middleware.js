@@ -3,12 +3,15 @@ import { isMarketplaceWriteDisabled, marketplaceWriteDisabledResponse } from "./
 import { readStoreState } from "./_lib/store-state.mjs";
 import { isPublicStorePage, maintenanceResponse } from "./_lib/store-maintenance.mjs";
 import { attachOwnerSessionForDocument } from "./_lib/owner-session-bootstrap.mjs";
+import { authorizeOwnerAdministrationRequest, isOwnerAdministrationPath } from "./_lib/owner-route-auth.mjs";
 import { getCustomerSessionFromRequest } from "./_lib/account-auth.mjs";
 import { resolveMemberProfileAccess } from "./_lib/member-profile-access.mjs";
 
-export async function onRequest(context) {
+export async function onRequest(context, options = {}) {
   const pathname = new URL(context.request.url).pathname;
   let hideCreatorWorkspace = false;
+  const ownerAuthorization = await authorizeOwnerAdministrationRequest(context.request, context.env, options.ownerAuthOptions || {});
+  if (ownerAuthorization.response) return ownerAuthorization.response;
   if (isMarketplaceWriteDisabled(context.env, context.request)) {
     return marketplaceWriteDisabledResponse();
   }
@@ -69,13 +72,19 @@ export async function onRequest(context) {
     }
   }
   if (pathname === "/owner/intake" || pathname === "/owner/intake/") {
-    return ownerResponse(withOwnerBuildHeaders(Response.redirect(new URL("/owner/product-intake.html", context.request.url).toString(), 303), context.env), context);
+    return noStoreDocument(
+      withOwnerSessionCookies(
+        withOwnerBuildHeaders(Response.redirect(new URL("/owner/product-intake.html", context.request.url).toString(), 303), context.env),
+        ownerAuthorization.cookieHeaders,
+      ),
+    );
   }
-  const usesOwnerSessionBootstrap = pathname.startsWith("/owner") || pathname.startsWith("/creator");
+  const isOwnerAdministration = isOwnerAdministrationPath(pathname);
+  const usesOwnerSessionBootstrap = isOwnerAdministration || pathname.startsWith("/creator");
   const response = usesOwnerSessionBootstrap
     ? withOwnerBuildHeaders(await context.next(), context.env)
     : await context.next();
-  let documentResponse = usesOwnerSessionBootstrap ? ownerResponse(response, context) : response;
+  let documentResponse = pathname.startsWith("/creator") ? ownerResponse(response, context) : response;
   if (hideCreatorWorkspace) {
     documentResponse = new HTMLRewriter()
       .on('section[data-dashboard-workspace="creator"]', { element(element) { element.remove(); } })
@@ -90,9 +99,20 @@ export async function onRequest(context) {
   // response to rewrite cache headers drops its body. Asset URL versioning is
   // the cache boundary for Creator, while static public documents can use the
   // no-store wrapper safely.
+  documentResponse = isOwnerAdministration
+    ? noStoreDocument(withOwnerSessionCookies(documentResponse, ownerAuthorization.cookieHeaders))
+    : documentResponse;
   return shouldNeverReuseDocument(pathname) && !usesOwnerSessionBootstrap
     ? noStoreDocument(documentResponse)
     : documentResponse;
+}
+
+function withOwnerSessionCookies(response, cookieHeaders = []) {
+  if (!cookieHeaders.length) return response;
+  const headers = new Headers(response.headers);
+  headers.set("cache-control", "no-store");
+  for (const cookie of cookieHeaders) headers.append("set-cookie", cookie);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 function ownerResponse(response, context) {
   return attachOwnerSessionForDocument(response, context.request, context.env);

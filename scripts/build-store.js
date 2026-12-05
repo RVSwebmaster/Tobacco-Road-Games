@@ -1518,7 +1518,7 @@ function renderCustomerMembershipDashboard() {
                 <button type="button" class="customer-membership-action" data-open-account-profile>Manage account information</button>
               </section>
               <section class="customer-membership-section" id="trg-announcements" aria-labelledby="trg-announcements-heading">
-                <h2 id="trg-announcements-heading">TRG Announcements</h2>
+                <h2 id="trg-announcements-heading">Tobacco Road Games Announcements</h2>
                 <p>Membership announcements and surveys will appear here when available.</p>
                 <p>Member opinion requests are not connected yet.</p>
               </section>

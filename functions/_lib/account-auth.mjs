@@ -419,7 +419,9 @@ export async function getSessionFromRequest(request, env, options = {}) {
     return { valid: false, reason: "invalid" };
   }
   const csrfToken = readCookie(request, ACCOUNT_CSRF_COOKIE);
-  await db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(nowIso(options), row.id).run();
+  if (options.touchSession !== false) {
+    await db.prepare("UPDATE sessions SET last_seen_at = ? WHERE id = ?").bind(nowIso(options), row.id).run();
+  }
   return {
     valid: true,
     csrfToken,

@@ -422,6 +422,7 @@ async function testCartCheckoutRedirect() {
 function testStoreGenerationCartMode() {
   const tempRoot = createTempRepo([
     "assets/js/cart.js",
+    "index.html",
     "data/authors.js",
     "data/bundle-rules.json",
     "data/bb1-creator-ad-preview.json",
@@ -431,7 +432,8 @@ function testStoreGenerationCartMode() {
     "scripts/build-runtime-catalog.mjs",
     "scripts/build-store.js",
     "shared/pricing.js",
-    "styles.css"
+    "styles.css",
+    "templates/creator-dashboard.html"
   ]);
   const productsPath = path.join(tempRoot, "data", "products.json");
   const products = JSON.parse(fs.readFileSync(productsPath, "utf8"));

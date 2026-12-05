@@ -31,7 +31,7 @@ async function main() {
 async function assertCreatorSessionBootstrapBehavior() {
   const source = fs.readFileSync(path.join(ROOT, "functions", "_middleware.js"), "utf8")
     .replace(/^import .*;\s*$/gm, "")
-    .replace("export async function onRequest(context)", "async function onRequest(context)")
+    .replace(/export async function onRequest\(context(?:, options = \{\})?\)/, "async function onRequest(context, options = {})")
     + "\nglobalThis.trgOnRequest = onRequest;";
   const bootstrappedPaths = [];
   let accountClass = "customer";
@@ -47,6 +47,8 @@ async function assertCreatorSessionBootstrapBehavior() {
     },
     isMarketplaceWriteDisabled: () => false,
     marketplaceWriteDisabledResponse: () => new Response("writes disabled", { status: 503 }),
+    authorizeOwnerAdministrationRequest: async () => ({ applies: false }),
+    isOwnerAdministrationPath: (pathname) => pathname === "/owner" || pathname.startsWith("/owner/"),
     handleOfficeMiddleware: async () => new Response("office"),
     readStoreState: async () => ({ available: false }),
     isPublicStorePage: () => false,

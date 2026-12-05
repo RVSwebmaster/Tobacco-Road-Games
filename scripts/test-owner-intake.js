@@ -28,7 +28,7 @@ async function main() {
   const baseEnv = {};
   const openOwnerContext = "";
 
-  testOwnerWorkbenchIsOpen();
+  testOwnerWorkbenchAuthorization();
   await testMissingFiles(ownerPublish, baseEnv, openOwnerContext);
   await testWrongFileType(ownerPublish, baseEnv, openOwnerContext);
   await testPublicationUnavailableWithoutSideEffects(ownerPublish, ownerPricing, openOwnerContext);
@@ -51,7 +51,7 @@ async function main() {
   console.log("Owner intake tests passed.");
 }
 
-function testOwnerWorkbenchIsOpen() {
+function testOwnerWorkbenchAuthorization() {
   const removedAuthenticationFiles = [
     "functions/_lib/owner-access.mjs",
     "functions/_lib/owner-auth.mjs",
@@ -71,7 +71,14 @@ function testOwnerWorkbenchIsOpen() {
   const middleware = fs.readFileSync(path.join(ROOT, "functions", "_middleware.js"), "utf8");
   assert.doesNotMatch(middleware, /owner-(?:access|auth|login|middleware|mutation-auth|public-bypass)/);
   assert.doesNotMatch(middleware, /\/owner\/login|trg_owner_session|trg_owner_csrf/);
-  assert.match(middleware, /pathname\.startsWith\("\/owner"\)[\s\S]*context\.next\(\)/);
+
+  const ownerRouteAuth = fs.readFileSync(path.join(ROOT, "functions", "_lib", "owner-route-auth.mjs"), "utf8");
+  assert.match(middleware, /authorizeOwnerAdministrationRequest\(context\.request/);
+  assert.ok(middleware.indexOf("authorizeOwnerAdministrationRequest(context.request") < middleware.indexOf("await context.next()"),
+    "Owner authorization must run before a route handler or Owner document is served.");
+  assert.match(ownerRouteAuth, /role !== "owner"/);
+  assert.match(ownerRouteAuth, /role === "admin" && apiRequest && ADMIN_ALLOWED_ROUTES\.has\(url\.pathname\)/,
+    "Owner remains the default role and Admin access is route-specific.");
 
   const ownerPages = fs
     .readdirSync(path.join(ROOT, "owner"))
@@ -528,6 +535,7 @@ async function testPricingUpdateRequiresConfirmationForNonPaidSaleFields(publish
 
 async function testPricingUpdateBuildConsistency(publishScript) {
   const tempRoot = createTempRepo([
+    "index.html",
     "data/authors.js",
     "data/bb1-creator-ad-preview.json",
     "data/homepage-ad-preview.json",
@@ -535,7 +543,8 @@ async function testPricingUpdateBuildConsistency(publishScript) {
     "data/products.json",
     "scripts/build-runtime-catalog.mjs",
     "scripts/build-store.js",
-    "shared/pricing.js"
+    "shared/pricing.js",
+    "templates/creator-dashboard.html"
   ]);
   const productsPath = path.join(tempRoot, "data", "products.json");
   const products = JSON.parse(fs.readFileSync(productsPath, "utf8"));
@@ -629,6 +638,7 @@ async function testPublishScriptNormalizesCartBuyUrl(publishScript) {
 
 async function testNewProductBuildAndSharedMap(publishScript) {
   const tempRoot = createTempRepo([
+    "index.html",
     "data/authors.js",
     "data/bb1-creator-ad-preview.json",
     "data/homepage-ad-preview.json",
@@ -638,7 +648,8 @@ async function testNewProductBuildAndSharedMap(publishScript) {
     "scripts/build-runtime-catalog.mjs",
     "scripts/build-store.js",
     "shared/pricing.js",
-    "shared/product-folder-map.mjs"
+    "shared/product-folder-map.mjs",
+    "templates/creator-dashboard.html"
   ]);
 
   await publishScript.applyPublishPayload(tempRoot, {

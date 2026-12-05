@@ -715,7 +715,7 @@ async function countRows(db, table) {
 async function requestCustomerStorefront(auth, env, cookie) {
   const source = fs.readFileSync(path.join(ROOT, "functions", "_middleware.js"), "utf8")
     .replace(/^import .*;\s*$/gm, "")
-    .replace("export async function onRequest(context)", "async function onRequest(context)")
+    .replace(/^export async function onRequest\(context(?:, options = \{\})?\)/m, "async function onRequest(context, options = {})")
     + "\nglobalThis.testOnRequest = onRequest;";
   const sandbox = {
     URL,
@@ -728,7 +728,9 @@ async function requestCustomerStorefront(auth, env, cookie) {
     readStoreState: async () => ({ available: false }),
     isPublicStorePage: () => false,
     maintenanceResponse: () => new Response("maintenance"),
-    attachOwnerSessionForDocument: async (response) => response
+    attachOwnerSessionForDocument: async (response) => response,
+    authorizeOwnerAdministrationRequest: async () => ({ response: null, cookieHeaders: [] }),
+    isOwnerAdministrationPath: () => false
   };
   vm.runInNewContext(source, sandbox, { filename: "functions/_middleware.js" });
   let nextCalled = false;
