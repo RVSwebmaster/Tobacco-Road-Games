@@ -20,8 +20,14 @@ function Write-JsonNoBom {
 function Invoke-WranglerCaptured {
   param([Parameter(Mandatory = $true)][string[]]$Arguments)
 
-  $output = & node.exe $wranglerCli @Arguments 2>&1
-  $exitCode = $LASTEXITCODE
+  $previousErrorActionPreference = $ErrorActionPreference
+  try {
+    $ErrorActionPreference = "Continue"
+    $output = & node.exe $wranglerCli @Arguments 2>&1
+    $exitCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+  }
   [pscustomobject]@{ ExitCode = $exitCode; Stdout = ($output | Out-String); Stderr = "" }
 }
 
