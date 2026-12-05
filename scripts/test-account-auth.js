@@ -38,6 +38,7 @@ async function main() {
   await testTokenClaimRollback(auth);
   await testNoExternalIdentityProvider(auth);
   await testTokenStorageAndRateLimits(auth);
+  await testPasswordResetDeliveryFailureIsGeneric(auth);
   assertAccountPageAndRoutes();
   assertNoAuthBoundaryChanges();
   console.log("Shared account auth tests passed.");
@@ -303,6 +304,17 @@ async function testRegistrationLoginSessionLogout(auth) {
   payload = await response.json();
   assert.equal(payload.authenticated, true, "Session lookup should load the signed-in user.");
   assert.equal(payload.user.email, "player@example.com");
+  const sessionRow = await env.TRG_ORDERS.prepare("SELECT expires_at FROM sessions WHERE token_hash=?").bind(await auth.hashToken(cookieValue(loginCookies, "__Host-trg_session"))).first();
+  const expiredSession = await auth.getSessionFromRequest(new Request(`${ORIGIN}/api/account/me`, { headers: { cookie: cookieHeader } }), env, { nowMs: Date.parse(sessionRow.expires_at) });
+  assert.equal(expiredSession.valid, false, "An account session must be rejected at its fixed expiration time.");
+  await env.TRG_ORDERS.prepare("UPDATE users SET role='admin' WHERE id=?").bind(memberId).run();
+  const changedRole = await auth.getSessionFromRequest(new Request(`${ORIGIN}/api/account/me`, { headers: { cookie: cookieHeader } }), env);
+  assert.equal(changedRole.valid, true);
+  assert.equal(changedRole.user.role, "admin", "Role changes must take effect on the next request without waiting for session replacement.");
+  await env.TRG_ORDERS.prepare("UPDATE users SET status='disabled' WHERE id=?").bind(memberId).run();
+  const suspendedSession = await auth.getSessionFromRequest(new Request(`${ORIGIN}/api/account/me`, { headers: { cookie: cookieHeader } }), env);
+  assert.equal(suspendedSession.valid, false, "Suspending an account must invalidate its active sessions immediately.");
+  await env.TRG_ORDERS.prepare("UPDATE users SET status='active', role='user' WHERE id=?").bind(memberId).run();
 
   response = await auth.logoutAccount(jsonRequest("/api/auth/logout", {}, { cookie: cookieHeader }), env);
   assert.equal(response.status, 200, "Logout should succeed.");
@@ -562,6 +574,55 @@ async function testTokenStorageAndRateLimits(auth) {
     passwordConfirmation: "ValidPassphrase!23"
   }), limitedEnv, { ...TEST_OPTIONS, disableRateLimit: false });
   assert.equal(response.status, 429, "Repeated registration attempts should be throttled.");
+
+  const rotatingIpEnv = createEnv();
+  const identity = "rotation-target@example.com";
+  for (let index = 0; index < 10; index += 1) {
+    const allowed = await auth.allowRateLimit(rotatingIpEnv.TRG_ORDERS, authRequestWithIp(`198.51.100.${index + 1}`), "login", identity, { ...TEST_OPTIONS, disableRateLimit: false });
+    assert.equal(allowed, true, "The identity budget should permit its configured initial attempts.");
+  }
+  const rotatedIpAttempt = await auth.allowRateLimit(rotatingIpEnv.TRG_ORDERS, authRequestWithIp("203.0.113.19"), "login", identity, { ...TEST_OPTIONS, disableRateLimit: false });
+  assert.equal(rotatedIpAttempt, false, "Changing source IP must not reset the account identity's login budget.");
+
+  const sharedIpEnv = createEnv();
+  const sharedIp = "198.51.100.77";
+  for (let index = 0; index < 30; index += 1) {
+    const allowed = await auth.allowRateLimit(sharedIpEnv.TRG_ORDERS, authRequestWithIp(sharedIp), "login", `account-${index}@example.com`, { ...TEST_OPTIONS, disableRateLimit: false });
+    assert.equal(allowed, true, "The IP budget should permit its configured initial attempts across identities.");
+  }
+  const overIpBudget = await auth.allowRateLimit(sharedIpEnv.TRG_ORDERS, authRequestWithIp(sharedIp), "login", "another-account@example.com", { ...TEST_OPTIONS, disableRateLimit: false });
+  assert.equal(overIpBudget, false, "One source IP must have an independent cap across many identities.");
+}
+
+async function testPasswordResetDeliveryFailureIsGeneric(auth) {
+  const env = createEnv();
+  await auth.registerAccount(jsonRequest("/api/auth/register", {
+    email: "reset-delivery-failure@example.com",
+    password: "ValidPassphrase!23",
+    passwordConfirmation: "ValidPassphrase!23"
+  }), env, TEST_OPTIONS);
+  env.emailProvider.send = async () => { throw new Error("provider failure details must not reach the caller"); };
+  const known = await auth.requestPasswordReset(jsonRequest("/api/auth/request-password-reset", {
+    email: "reset-delivery-failure@example.com"
+  }), env, TEST_OPTIONS);
+  const unknown = await auth.requestPasswordReset(jsonRequest("/api/auth/request-password-reset", {
+    email: "not-registered@example.com"
+  }), env, TEST_OPTIONS);
+  assert.equal(known.status, unknown.status, "Delivery failure must not disclose that an account exists.");
+  assert.deepEqual(await known.json(), await unknown.json(), "Known and unknown reset requests must return identical public content.");
+
+  let backgroundTask;
+  const executionContext = { waitUntil(promise) { backgroundTask = promise; } };
+  const pending = await auth.requestPasswordReset(jsonRequest("/api/auth/request-password-reset", {
+    email: "reset-delivery-failure@example.com"
+  }), env, { ...TEST_OPTIONS, executionContext });
+  assert.equal(pending.status, 200, "Reset delivery must not block the generic public response.");
+  assert.ok(backgroundTask instanceof Promise, "The Pages execution context must retain background reset delivery.");
+  await backgroundTask;
+}
+
+function authRequestWithIp(ip) {
+  return new Request(`${ORIGIN}/api/auth/login`, { headers: { "cf-connecting-ip": ip } });
 }
 
 function createEnv(options = {}) {
@@ -673,6 +734,11 @@ function getCookies(response) {
 
 function cookieHeaderFrom(cookies) {
   return cookies.map((cookie) => cookie.split(";")[0]).join("; ");
+}
+
+function cookieValue(cookies, name) {
+  const cookie = cookies.find((item) => item.startsWith(`${name}=`));
+  return cookie?.split(";", 1)[0].slice(name.length + 1) || "";
 }
 
 function tokenFromLastEmail(env, kind) {

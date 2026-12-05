@@ -26,28 +26,37 @@ export async function handlePasskeyRequest(request, env, options = {}) {
   if (!db?.prepare) return response({ error: { code: "unavailable" } }, 503);
   const action = new URL(request.url).pathname.split("/").filter(Boolean).at(-1);
 
-  if (action === "login-options" || action === "login") {
-    if (!(await allowRateLimit(db, request, "passkey_login", "anonymous", options))) return response({ error: { code: "rate_limited", message: "Too many passkey attempts. Please wait and try again." } }, 429);
+  if (action === "login-options") {
+    if (!(await allowRateLimit(db, request, "passkey_login", null, options))) return response({ error: { code: "rate_limited", message: "Too many passkey attempts. Please wait and try again." } }, 429);
+    return loginOptions(db, request, env, options);
   }
-  if (action === "login-options") return loginOptions(db, request, env, options);
   const parsed = await readBody(request);
   if (!parsed) return response({ error: { code: "invalid_request" } }, 400);
 
-  if (action === "login") return login(db, request, parsed, options);
+  if (action === "login") {
+    const credentialId = bounded(parsed.credential?.id, 2048) || null;
+    if (!(await allowRateLimit(db, request, "passkey_login", credentialId, options))) return response({ error: { code: "rate_limited", message: "Too many passkey attempts. Please wait and try again." } }, 429);
+    return login(db, request, parsed, options);
+  }
   if (!sessionResult.valid) return response({ error: { code: "sign_in_required" } }, 401);
   if (!(await validateSessionCsrf(request, sessionResult)).valid) return response({ error: { code: "csrf_rejected" } }, 403);
 
   if (action === "registration-options" || action === "register") {
     if (!(await allowRateLimit(db, request, "passkey_registration", sessionResult.user.id, options))) return response({ error: { code: "rate_limited", message: "Too many passkey registration attempts. Please wait and try again." } }, 429);
   }
-  if (action === "registration-options") return registrationOptions(db, sessionResult, request, env, options);
+  if (action === "registration-options") return registrationOptions(db, sessionResult, parsed, request, env, options);
   if (action === "register") return register(db, sessionResult, parsed, request, env, options);
   if (action === "remove") return remove(db, sessionResult, parsed);
   if (action === "list") return list(db, sessionResult);
   return response({ error: { code: "not_found" } }, 404);
 }
 
-async function registrationOptions(db, session, request, env, options) {
+async function registrationOptions(db, session, body, request, env, options) {
+  const password = bounded(body.password, 256);
+  const storedPassword = await db.prepare("SELECT password_hash FROM password_credentials WHERE user_id=?").bind(session.user.id).first();
+  if (!password || !storedPassword || !(await verifyPassword(password, storedPassword.password_hash))) {
+    return response({ error: { code: "reauthentication_required", message: "Confirm your account password to add a passkey." } }, 403);
+  }
   const user = session.user;
   const excluded = await db.prepare("SELECT credential_id, transports FROM account_passkeys WHERE user_id=?").bind(user.id).all();
   const rpID = getRelyingPartyId(request, env);

@@ -17,6 +17,14 @@ const RATE_LIMITS = Object.freeze({
   passkey_login: 20,
   passkey_registration: 10
 });
+const IP_RATE_LIMITS = Object.freeze({
+  login: 30,
+  password_reset: 20,
+  register: 20,
+  verification: 30,
+  passkey_login: 40,
+  passkey_registration: 30
+});
 const INPUT_LIMITS = Object.freeze({
   csrfToken: 128,
   email: 254,
@@ -301,8 +309,19 @@ export async function requestPasswordReset(request, env, options = {}) {
   }
   const user = isEmail(email) ? await getUserByEmail(db, email) : null;
   if (user?.status === "active") {
-    const reset = await createPasswordResetToken(db, user.id, options);
-    await sendPasswordResetEmail(request, env, user, reset.token, options);
+    const issueAndSendReset = async () => {
+      try {
+        const reset = await createPasswordResetToken(db, user.id, options);
+        await sendPasswordResetEmail(request, env, user, reset.token, options);
+      } catch {
+        console.error("Password reset processing or delivery failed.");
+      }
+    };
+    if (typeof options.executionContext?.waitUntil === "function") {
+      options.executionContext.waitUntil(issueAndSendReset());
+    } else {
+      await issueAndSendReset();
+    }
   }
   return json({ ok: true, message: "If that account exists, reset instructions will be sent." });
 }
@@ -571,22 +590,32 @@ async function sendAccountEmail(env, message, idempotencyKey, options = {}) {
 
 export async function allowRateLimit(db, request, action, identity, options = {}) {
   if (options.disableRateLimit) return true;
-  const limit = RATE_LIMITS[action] || 5;
-  const key = await hashToken(`${action}|${request.headers.get("cf-connecting-ip") || "unknown"}|${identity}`);
+  const identityLimit = RATE_LIMITS[action] || 5;
+  const ipLimit = IP_RATE_LIMITS[action] || 30;
+  const clientIp = request.headers.get("cf-connecting-ip") || "unknown";
   const now = nowMs(options);
   const nowText = new Date(now).toISOString();
-  const current = await db.prepare("SELECT attempt_count, window_started_at FROM auth_rate_limits WHERE key_hash = ?").bind(key).first();
-  if (!current || Date.parse(current.window_started_at) < now - RATE_LIMIT_WINDOW_MS) {
-    await db.prepare(`
+  const windowExpiredBefore = new Date(now - RATE_LIMIT_WINDOW_MS).toISOString();
+  const scopes = [{ name: "ip", value: clientIp, limit: ipLimit }];
+  const normalizedIdentity = typeof identity === "string" ? identity.trim() : "";
+  if (normalizedIdentity && !["unknown", "anonymous", "verify"].includes(normalizedIdentity.toLowerCase())) {
+    scopes.push({ name: "identity", value: normalizedIdentity, limit: identityLimit });
+  }
+
+  const results = await Promise.all(scopes.map(async (scope) => {
+    const key = await hashToken(`${action}|${scope.name}|${scope.value}`);
+    return db.prepare(`
       INSERT INTO auth_rate_limits (key_hash, action, attempt_count, window_started_at)
       VALUES (?, ?, 1, ?)
-      ON CONFLICT(key_hash) DO UPDATE SET action = excluded.action, attempt_count = 1, window_started_at = excluded.window_started_at
-    `).bind(key, action, nowText).run();
-    return true;
-  }
-  if (Number(current.attempt_count) >= limit) return false;
-  await db.prepare("UPDATE auth_rate_limits SET attempt_count = attempt_count + 1 WHERE key_hash = ?").bind(key).run();
-  return true;
+      ON CONFLICT(key_hash) DO UPDATE SET
+        action = excluded.action,
+        attempt_count = CASE WHEN auth_rate_limits.window_started_at < ? THEN 1 ELSE auth_rate_limits.attempt_count + 1 END,
+        window_started_at = CASE WHEN auth_rate_limits.window_started_at < ? THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END
+      WHERE auth_rate_limits.window_started_at < ? OR auth_rate_limits.attempt_count < ?
+      RETURNING key_hash
+    `).bind(key, action, nowText, windowExpiredBefore, windowExpiredBefore, windowExpiredBefore, scope.limit).first();
+  }));
+  return results.every(Boolean);
 }
 
 async function getUserByEmail(db, email) {
