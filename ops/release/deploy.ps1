@@ -141,7 +141,9 @@ function Invoke-ReleaseMigrations {
     [Parameter(Mandatory = $true)]$ReleaseManifest
   )
 
-  $migrations = @($ReleaseManifest.migrations)
+  $migrations = @($ReleaseManifest.migrations | Where-Object {
+    $null -eq $_.targets -or @($_.targets) -contains $TargetName
+  })
   if ($migrations.Count -eq 0) { return }
   $environmentName = if ($TargetName -eq "preview") { "preview" } else { "production" }
   $bindingMap = $TargetConfiguration.bindings.$environmentName.d1
