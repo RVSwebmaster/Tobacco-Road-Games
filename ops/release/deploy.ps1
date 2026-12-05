@@ -364,11 +364,12 @@ $deploymentUrl = $urlMatch.Value
 
 $deploymentListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", $wranglerEnvironment, "--cwd", $sourceRoot, "--json")
 if ($deploymentListResult.ExitCode -ne 0) { throw "Deployment completed but its Cloudflare metadata could not be read." }
-$deploymentList = (Get-WranglerJsonText -Output $deploymentListResult.Stdout) | ConvertFrom-Json -ErrorAction Stop
+$deploymentListJson = Get-WranglerJsonText -Output $deploymentListResult.Stdout
+$deploymentList = ConvertFrom-Json -InputObject $deploymentListJson -ErrorAction Stop
 $deployment = $deploymentList | Where-Object { $_.Deployment -eq $deploymentUrl } | Select-Object -First 1
 if (-not $deployment) { throw "Deployment URL was not found in the target Pages deployment metadata." }
 $deploymentListPath = Join-Path $releaseRoot "$Target-deployments.json"
-Write-JsonNoBom -Path $deploymentListPath -Value $deploymentList
+[System.IO.File]::WriteAllText($deploymentListPath, "$deploymentListJson`n", $utf8NoBom)
 node.exe $pipeline record-deployment --target $Target --release-id $ReleaseId --deployment-id $deployment.Id --deployment-list $deploymentListPath
 if ($LASTEXITCODE -ne 0) { throw "Deployment metadata or deployed release marker did not match the manifest." }
 
