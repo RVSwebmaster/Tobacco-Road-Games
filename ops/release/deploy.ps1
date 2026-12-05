@@ -17,9 +17,27 @@ function Write-JsonNoBom {
   $json = ConvertTo-Json -InputObject $Value -Depth 16
   [System.IO.File]::WriteAllText($Path, "$json`n", $utf8NoBom)
 }
+function Invoke-WranglerCaptured {
+  param([Parameter(Mandatory = $true)][string[]]$Arguments)
+
+  $startInfo = [System.Diagnostics.ProcessStartInfo]::new("node.exe")
+  $startInfo.UseShellExecute = $false
+  $startInfo.RedirectStandardOutput = $true
+  $startInfo.RedirectStandardError = $true
+  [void]$startInfo.ArgumentList.Add($wranglerCli)
+  foreach ($argument in $Arguments) { [void]$startInfo.ArgumentList.Add($argument) }
+  $process = [System.Diagnostics.Process]::Start($startInfo)
+  $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+  $stderrTask = $process.StandardError.ReadToEndAsync()
+  $process.WaitForExit()
+  [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdoutTask.GetAwaiter().GetResult(); Stderr = $stderrTask.GetAwaiter().GetResult() }
+}
+
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $pipeline = Join-Path $repoRoot "scripts\release-pipeline.mjs"
+$wranglerCli = Join-Path $repoRoot "node_modules\wrangler\bin\wrangler.js"
+if (-not (Test-Path -LiteralPath $wranglerCli)) { throw "Pinned local Wrangler CLI is unavailable: $wranglerCli" }
 $environmentMap = Get-Content -LiteralPath (Join-Path $repoRoot "ops\release\environments.json") -Raw | ConvertFrom-Json
 $targetConfig = $environmentMap.$Target
 $releaseRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot ".wrangler\release-pipeline\$ReleaseId"))
@@ -78,16 +96,9 @@ function Get-MigrationSchemaState {
   $query = "$($selects -join ' UNION ALL ') ORDER BY kind,object_name,detail"
   $queryArgs = @("wrangler", "d1", "execute", $Migration.databaseBinding, "--remote", "--command", $query, "--json", "--cwd", $SourceDirectory)
   if ($TargetName -ne "preview") { $queryArgs += @("--env", "production") }
-  $previousErrorActionPreference = $ErrorActionPreference
-  try {
-    $ErrorActionPreference = "Continue"
-    $output = & npx @queryArgs 2>$null
-    $schemaQueryExitCode = $LASTEXITCODE
-  } finally {
-    $ErrorActionPreference = $previousErrorActionPreference
-  }
-  if ($schemaQueryExitCode -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id)." }
-  try { $responses = @(($output | Out-String) | ConvertFrom-Json -ErrorAction Stop) }
+  $schemaQuery = Invoke-WranglerCaptured -Arguments $queryArgs
+  if ($schemaQuery.ExitCode -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id): $($schemaQuery.Stderr.Trim())" }
+  try { $responses = @($schemaQuery.Stdout | ConvertFrom-Json -ErrorAction Stop) }
   catch { throw "Wrangler returned unreadable schema JSON for $TargetName migration $($Migration.id)." }
   if ($responses.Count -ne 1 -or $responses[0].success -ne $true) {
     throw "D1 schema query did not complete for $TargetName migration $($Migration.id)."
@@ -170,10 +181,10 @@ function Invoke-ReleaseMigrations {
       if (-not $migrationPath.StartsWith($SourceDirectory, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Migration path escaped the immutable source archive." }
       $migrationArgs = @("wrangler", "d1", "execute", $migration.databaseBinding, "--remote", "--file", $migrationPath, "--yes", "--cwd", $SourceDirectory)
       if ($TargetName -ne "preview") { $migrationArgs += @("--env", "production") }
-      $migrationOutput = & npx @migrationArgs 2>&1
-      $migrationExitCode = $LASTEXITCODE
-      $migrationOutput | ForEach-Object { Write-Host $_ }
-      if ($migrationExitCode -ne 0) { throw "Migration $($migration.id) failed on $TargetName D1; deployment stopped." }
+      $migrationResult = Invoke-WranglerCaptured -Arguments $migrationArgs
+      if ($migrationResult.Stdout) { Write-Host $migrationResult.Stdout.TrimEnd() }
+      if ($migrationResult.Stderr) { Write-Host $migrationResult.Stderr.TrimEnd() }
+      if ($migrationResult.ExitCode -ne 0) { throw "Migration $($migration.id) failed on $TargetName D1; deployment stopped." }
       $outcome = "applied"
       $state = Get-MigrationSchemaState -Migration $migration -TargetName $TargetName -SourceDirectory $SourceDirectory
       if (-not $state.AllPostconditionsPresent) { throw "Migration $($migration.id) did not satisfy all $TargetName schema postconditions." }
