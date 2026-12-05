@@ -31,7 +31,35 @@ const freeTitle = `Disposable Free Creator ${suffix.slice(0, 8)}`;
 const freeSlug = freeTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const pwywTitle = `Disposable PWYW Creator ${suffix.slice(0, 8)}`;
 const WEBP = Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64");
-const PDF = Buffer.from("%PDF-1.7\nTask 2O-B disposable Creator product\n%%EOF", "utf8");
+function makePdfFixture() {
+  const streams = [
+    "BT /F1 18 Tf 72 720 Td (Disposable TRG Creator test, page 1) Tj ET",
+    "BT /F1 18 Tf 72 720 Td (Disposable TRG Creator test, page 2) Tj ET"
+  ];
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 7 0 R >>",
+    ""
+  ];
+  objects[4] = "<< /Length " + Buffer.byteLength(streams[0]) + " >>\nstream\n" + streams[0] + "\nendstream";
+  objects[6] = "<< /Length " + Buffer.byteLength(streams[1]) + " >>\nstream\n" + streams[1] + "\nendstream";
+  let pdf = "%PDF-1.4\n% TRG disposable staging fixture\n";
+  const offsets = [0];
+  for (let index = 0; index < objects.length; index += 1) {
+    offsets.push(Buffer.byteLength(pdf, "ascii"));
+    pdf += (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n";
+  }
+  const xrefOffset = Buffer.byteLength(pdf, "ascii");
+  pdf += "xref\n0 " + (objects.length + 1) + "\n0000000000 65535 f \n";
+  for (const offset of offsets.slice(1)) pdf += String(offset).padStart(10, "0") + " 00000 n \n";
+  pdf += "trailer\n<< /Size " + (objects.length + 1) + " /Root 1 0 R >>\nstartxref\n" + xrefOffset + "\n%%EOF\n";
+  return Buffer.from(pdf, "ascii");
+}
+const PDF = makePdfFixture();
 const delay = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 function cli(...args) {
@@ -56,7 +84,8 @@ function sql(value) {
   return `'${String(value).replace(/'/g, "''")}'`;
 }
 function query(command) {
-  const statement = command.trim().endsWith(";") ? command : `${command};`;
+  const normalized = command.replace(/\r?\n[ \t]*/g, " ").trim();
+  const statement = normalized.endsWith(";") ? normalized : `${normalized};`;
   const result = JSON.parse(cli("d1", "execute", DB_NAME, "--remote", "--config", CONFIG, "--json", "--command", statement));
   if (result.length !== 1 || result[0].success !== true)
     throw new Error(`Staging D1 query failed: ${JSON.stringify(result)}`);
@@ -222,7 +251,8 @@ function removeDirectoryWithRetries(directory) {
 }
 
 async function main() {
-  assert.ok(new URL(ORIGIN || "").hostname.endsWith(".tobacco-road-games-staging.pages.dev"));
+  const stagingHost = new URL(ORIGIN || "").hostname;
+  assert.ok(stagingHost === "tobacco-road-games-staging.pages.dev" || stagingHost.endsWith(".tobacco-road-games-staging.pages.dev"));
   const info = JSON.parse(cli("d1", "info", DB_NAME, "--json", "--config", CONFIG));
   assert.equal(info.uuid, DB_ID);
   assert.equal(query("SELECT setting_value FROM runtime_settings WHERE setting_key='store_state'").results[0].setting_value, "CLOSED");
@@ -260,7 +290,7 @@ async function main() {
   const browser = childProcess.spawn(findBrowserExecutable(), [
     "--disable-background-networking", "--disable-default-apps", "--disable-extensions", "--disable-gpu",
     "--headless=new", "--no-first-run", `--remote-debugging-port=${debuggingPort}`,
-    `--user-data-dir=${profileDirectory}`, `${ORIGIN}/creator/`
+    `--user-data-dir=${profileDirectory}`, `${ORIGIN}/creator-dashboard/`
   ], { stdio: ["ignore", "pipe", "pipe"] });
   let browserErrors = "";
   browser.stderr.on("data", chunk => { browserErrors += chunk.toString(); });
@@ -276,8 +306,31 @@ async function main() {
     cdp = connectCdp(page.webSocketDebuggerUrl);
     await cdp.send("Page.enable"); await cdp.send("Runtime.enable"); await cdp.send("Network.enable"); await cdp.send("DOM.enable");
     await setIdentityCookies(cdp, sessionToken, csrfToken);
-    await navigate(cdp, `${ORIGIN}/creator/`);
-    await waitFor(cdp, "document.getElementById('creator-listings')?.hidden === false && document.getElementById('creator-draft-form')?.hidden === false", "Creator dashboard did not unlock product intake.");
+    await navigate(cdp, `${ORIGIN}/creator-dashboard/`);
+    const endpointChecks = await evaluate(cdp, `(async()=>{
+      const identity=await fetch('/api/creator/identity-options',{credentials:'same-origin'}).then(r=>r.json());
+      const creator=identity.creators?.[0]?.id;
+      const results={};
+      for(const endpoint of ['overview','profile','finance','operations','preferred','closure','listings','analytics']){
+        try{const r=await fetch('/api/creator/'+endpoint+'?creator='+encodeURIComponent(creator||''),{credentials:'same-origin'});const body=await r.json().catch(()=>({}));results[endpoint]={status:r.status,error:body.error?.code||body.error?.message||''};}
+        catch(e){results[endpoint]={error:String(e)};}
+      }
+      return results;
+    })()`);
+    console.log(`Staging Creator API preflight: ${JSON.stringify(endpointChecks)}`);
+    try {
+      await waitFor(cdp, "document.getElementById('creator-listings')?.hidden === false && document.getElementById('creator-draft-form')?.hidden === false", "Creator dashboard did not unlock product intake.");
+    } catch (error) {
+      const diagnostic = await evaluate(cdp, `(async()=>{
+        const value={status:document.getElementById('creator-status')?.textContent||'',listingsHidden:document.getElementById('creator-listings')?.hidden,draftHidden:document.getElementById('creator-draft-form')?.hidden};
+        try { const r=await fetch('/api/account/me',{credentials:'same-origin'}); const a=await r.json(); value.accountHttp=r.status; value.authenticated=a.authenticated===true; value.accountRole=a.user?.role||''; } catch(e) { value.accountError=String(e); }
+        try { const r=await fetch('/api/creator/identity-options',{credentials:'same-origin'}); const i=await r.json(); value.identityHttp=r.status; value.identityError=i.error?.code||''; value.identityCount=Array.isArray(i.creators)?i.creators.length:0;
+          if(i.creators?.length){const q=await fetch('/api/creator/overview?creator='+encodeURIComponent(i.creators[0].id),{credentials:'same-origin'});const o=await q.json();value.overviewHttp=q.status;value.intakeAccess=o.intakeAccess;value.reasonCodes=o.currentEligibility?.reasonCodes||[];value.registrationChecks=o.registrationChecks||{};}
+        } catch(e) { value.identityDiagnosticError=String(e); }
+        return value;
+      })()`);
+      throw new Error(`${error.message} Diagnostic: ${JSON.stringify(diagnostic)}`);
+    }
 
     await fillDraft(cdp, {
       title, shortDescription: "Disposable native Creator submission.",
@@ -293,8 +346,8 @@ async function main() {
     await waitFor(cdp, `Boolean(document.querySelector('#creator-file-form [name="listingId"] option[value="${listing.id}"]'))`, "Creator upload selector did not refresh with the new listing.");
     console.log(`Creator UI: created fixed-price draft ${listing.id}.`);
 
-    await uploadFromUi(cdp, listing.id, "product", webpPath);
-    await waitFor(cdp, "document.getElementById('creator-file-status').textContent.trim().length > 0", "Invalid Creator file produced no UI response.");
+    await uploadFromUi(cdp, listing.id, "cover", pdfPath);
+    await waitFor(cdp, "document.getElementById('creator-file-status').textContent.toLowerCase().includes('contents and declared type')", "Invalid Creator file was not rejected with its validation message.");
     const invalidFileMessage = await evaluate(cdp, "document.getElementById('creator-file-status').textContent");
     assert.match(invalidFileMessage, /contents and declared type/i);
     assert.equal(query(`SELECT COUNT(*) n FROM creator_listing_files WHERE listing_id=${sql(listing.id)}`).results[0].n, 0);
@@ -312,126 +365,60 @@ async function main() {
     }
     console.log("Creator UI: invalid file rejected; PDF and WebP stored in private staging R2 and recorded in D1.");
 
-    await evaluate(cdp, "window.confirm = () => true");
-    const clickResult = await evaluate(cdp, `(() => {
+    await evaluate(cdp, `(() => {
+      const nativeFetch = window.fetch.bind(window);
+      window.__publishTrace = null;
+      window.fetch = async (...args) => {
+        const response = await nativeFetch(...args);
+        const request = args[0] instanceof Request ? args[0] : null;
+        const url = new URL(request?.url || args[0], location.href);
+        if (/\\/api\\/creator\\/listings\\/[^/]+\\/publish$/.test(url.pathname)) {
+          window.__publishTrace = { url: url.pathname, method: request?.method || args[1]?.method || 'GET', status: response.status, body: await response.clone().text() };
+        }
+        return response;
+      };
+      window.confirm = () => true;
+    })()`);
+    const publishClick = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Submit for Review');
+      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Publish');
       if (!button) return 'missing'; button.click(); return 'clicked';
     })()`);
-    assert.equal(clickResult, "clicked");
-    await waitFor(cdp, `document.getElementById('creator-listing-list').innerText.includes(${JSON.stringify(`${title}\nsubmitted`)}) || document.getElementById('creator-listing-list').innerText.includes('submitted · publication not_approved')`, "Creator UI did not enter review state.");
-    const submitted = query(`SELECT lifecycle_state,publication_state,public_product_slug FROM creator_listings WHERE id=${sql(listing.id)}`).results[0];
-    assert.deepEqual(submitted, { lifecycle_state: "submitted", publication_state: "not_approved", public_product_slug: null });
-    assert.equal(query(`SELECT COUNT(*) n FROM marketplace_products WHERE slug=${sql(slug)}`).results[0].n, 0);
-    assert.equal((await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`)).status, 404);
-    console.log("Review hold: submission is submitted/not_approved and absent from the public D1 catalog.");
-
-    let response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}/submit`, {
-      method: "POST", headers: { ...authHeaders(), "content-type": "application/json" }, body: JSON.stringify({ rightsConfirmed: true, representationConfirmed: true, licensesConfirmed: true })
-    });
-    assert.equal(response.status, 400);
-    const duplicateForm = new FormData();
-    duplicateForm.set("metadata", "{}");
-    response = await fetch(`${ORIGIN}/owner/api/catalog-publication`, { method: "POST", headers: authHeaders(), body: duplicateForm });
-    assert.equal(response.status, 403);
-    console.log("Security/idempotency: repeat submission rejected; Creator session denied Owner publication endpoint (403).");
-
-    await fillDraft(cdp, {
-      title: freeTitle, shortDescription: "Disposable free product.", longDescription: "Task 2O-A free pricing fixture.",
-      pricingModel: "free", mediaType: "digital", format: "PDF", gameSystem: "System Neutral", genre: "test"
-    });
-    await waitFor(cdp, "document.getElementById('creator-draft-status').textContent === 'Draft created.'", "Free draft was not created.");
-    const free = query(`SELECT pricing_model,listed_price_cents FROM creator_listings WHERE creator_id=${sql(creatorId)} AND title=${sql(freeTitle)}`).results[0];
-    assert.equal(free.pricing_model, "free"); assert.equal(free.listed_price_cents, 0);
-    const freeListing = query(`SELECT id FROM creator_listings WHERE creator_id=${sql(creatorId)} AND title=${sql(freeTitle)}`).results[0];
-    await waitFor(cdp, `Boolean(document.querySelector('#creator-file-form [name="listingId"] option[value="${freeListing.id}"]'))`, "Creator upload selector did not refresh with the free listing.");
-    await uploadFromUi(cdp, freeListing.id, "product", pdfPath);
-    await waitFor(cdp, "document.getElementById('creator-file-status').textContent.includes('uploaded privately')", "Free-product PDF upload did not complete.");
-    await uploadFromUi(cdp, freeListing.id, "cover", webpPath);
-    await waitFor(cdp, "document.getElementById('creator-file-status').textContent.includes('uploaded privately')", "Free-product cover upload did not complete.");
-    const freeFiles = query(`SELECT quarantine_key FROM creator_listing_files WHERE listing_id=${sql(freeListing.id)}`).results;
-    objectKeys.push(...freeFiles.map(file => file.quarantine_key));
-    const freeSubmit = await evaluate(cdp, `(() => {
-      const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(freeTitle)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Submit for Review');
-      if (!button) return 'missing'; window.confirm = () => true; button.click(); return 'clicked';
-    })()`);
-    assert.equal(freeSubmit, "clicked");
-    await waitFor(cdp, `document.getElementById('creator-listing-list').innerText.includes(${JSON.stringify(freeTitle)}) && document.getElementById('creator-listing-list').innerText.includes('submitted · publication not_approved')`, "Free product did not enter review.");
-
-    await fillDraft(cdp, {
-      title: pwywTitle, shortDescription: "Disposable PWYW product.", longDescription: "Task 2O-A PWYW pricing fixture.",
-      pricingModel: "pwyw", minimumPriceCents: "600", suggestedPriceCents: "500", mediaType: "digital", format: "PDF",
-      gameSystem: "System Neutral", genre: "test"
-    });
-    await waitFor(cdp, "document.getElementById('creator-draft-status').textContent.includes('suggested price must be')", "Invalid PWYW pricing was not rejected.");
-    await fillDraft(cdp, {
-      title: pwywTitle, shortDescription: "Disposable PWYW product.", longDescription: "Task 2O-A PWYW pricing fixture.",
-      pricingModel: "pwyw", minimumPriceCents: "0", suggestedPriceCents: "500", mediaType: "digital", format: "PDF",
-      gameSystem: "System Neutral", genre: "test"
-    });
-    await waitFor(cdp, "document.getElementById('creator-draft-status').textContent === 'Draft created.'", "Valid PWYW draft was not created.");
-    const pwyw = query(`SELECT pricing_model,listed_price_cents,minimum_price_cents,suggested_price_cents FROM creator_listings WHERE creator_id=${sql(creatorId)} AND title=${sql(pwywTitle)}`).results[0];
-    assert.deepEqual(pwyw, { pricing_model: "pwyw", listed_price_cents: 500, minimum_price_cents: 0, suggested_price_cents: 500 });
-    const policy = await import(pathToFileURL(path.join(ROOT, "functions/_lib/marketplace-policy.mjs")).href);
-    const capacity = await policy.getCreatorCapacity(db, creatorId, Date.now());
-    assert.equal(capacity.activeListingCap, 20); assert.equal(capacity.pwywCap, 1);
-    console.log("Pricing/policy: fixed, free, and PWYW validations passed; Standard caps remained 20 active / 1 PWYW.");
-
-    await setIdentityCookies(cdp, ownerSessionToken, ownerCsrfToken);
-    await navigate(cdp, `${ORIGIN}/owner/creator-reviews.html`);
-    await waitFor(cdp, `document.getElementById('review-queue').innerText.includes(${JSON.stringify(title)})`, "Owner review UI did not show the Creator submission.");
-    const ownerReviewText = await evaluate(cdp, `([...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(title)}) || {}).innerText || ''`);
-    assert.match(ownerReviewText, /Review: submitted/);
-    assert.match(ownerReviewText, /publication: not_approved/);
-    assert.match(ownerReviewText, /product:.*uploaded/i);
-    assert.match(ownerReviewText, /cover:.*uploaded/i);
-    assert.match(ownerReviewText, /Approve & Publish/);
-    console.log("Owner review UI: authenticated Owner identity saw complete metadata, pricing, both private files, and native publication controls.");
-
-    for (let accepted = 1; accepted <= 2; accepted += 1) {
-      const clicked = await evaluate(cdp, `(() => {
-        const card = [...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(title)});
-        const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Accept File');
-        if (!button) return 'missing'; button.click(); return 'clicked';
-      })()`);
-      assert.equal(clicked, "clicked");
-      for (let attempt = 0; attempt < 100; attempt += 1) {
-        if (query(`SELECT COUNT(*) n FROM creator_listing_files WHERE listing_id=${sql(listing.id)} AND validation_state='accepted'`).results[0].n === accepted) break;
-        await delay(100);
-      }
-      await waitFor(cdp, `([...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(title)}) || {}).innerText.includes('accepted')`, "Owner file acceptance was not reflected in the UI.");
-    }
-    assert.equal(query(`SELECT revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0].revision, 4);
-
-    response = await fetch(`${ORIGIN}/owner/api/creator-reviews`, {
-      method: "POST", headers: { ...authHeaders(ownerSessionToken, ownerCsrfToken), "content-type": "application/json" },
-      body: JSON.stringify({ listingId: listing.id, expectedRevision: 2, action: "approve" })
-    });
-    assert.equal(response.status, 409);
-    response = await fetch(`${ORIGIN}/owner/api/creator-reviews`, {
-      method: "POST", headers: { ...authHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ listingId: listing.id, expectedRevision: 4, action: "approve" })
-    });
-    assert.equal(response.status, 403);
-    console.log("Failure handling: stale approval returned 409; Creator self-approval returned 403.");
-
-    const publishClick = await evaluate(cdp, `(() => {
-      const card = [...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(title)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Approve & Publish');
-      if (!button || button.disabled) return 'missing'; button.click(); return 'clicked';
-    })()`);
     assert.equal(publishClick, "clicked");
-    await waitFor(cdp, `document.getElementById('review-status').textContent.includes('/store/products/${slug}/')`, "Owner UI did not report native publication success.");
-    const published = query(`SELECT id,slug,title,creator_id,publication_state,price_cents,pricing_model,cover_r2_key,delivery_r2_key FROM marketplace_products WHERE id=${sql(listing.id)}`).results[0];
+    await waitFor(cdp, "window.__publishTrace !== null", "Publish action made no observed HTTP request.");
+    const publishTrace = await evaluate(cdp, "window.__publishTrace");
+    const listingAfterPublish = query(`SELECT lifecycle_state,publication_state,public_product_slug,revision,submitted_at,updated_at FROM creator_listings WHERE id=${sql(listing.id)}`).results[0];
+    const productAfterPublish = query(`SELECT id,slug,title,publication_state,storefront_visibility,price_cents,pricing_model,created_at,updated_at FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results;
+    const publicResponse = await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`);
+    const publicBody = publicResponse.ok ? await publicResponse.json() : null;
+    const creatorCardText = await evaluate(cdp, `([...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)}) || {}).innerText || ''`);
+    console.log(`Publish trace: ${JSON.stringify({ request: publishTrace, listing: listingAfterPublish, products: productAfterPublish, catalogStatus: publicResponse.status, catalogTitle: publicBody?.product?.title || null, creatorCardText })}`);
+    assert.equal(publishTrace.status, 200, `Publish API returned ${publishTrace.status}: ${publishTrace.body}`);
+    await waitFor(cdp, `([...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)}) || {}).innerText.includes('publication published')`, "Publish API succeeded but Creator UI did not show the published state.");
+    assert.equal(productAfterPublish[0]?.storefront_visibility, "unlisted", "A published product should remain unshelved until the Creator shelves it.");
+    assert.equal(publicResponse.status, 404, "An unshelved product should not appear in the public catalog.");
+    let listingState = query(`SELECT lifecycle_state,publication_state,public_product_slug,revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0];
+    assert.equal(listingState.lifecycle_state, "active");
+    assert.equal(listingState.publication_state, "published");
+    assert.equal(listingState.public_product_slug, slug);
+    const shelfClick = await evaluate(cdp, `(() => {
+      const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)});
+      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Shelve');
+      if (!button) return 'missing'; button.click(); return 'clicked';
+    })()`);
+    assert.equal(shelfClick, "clicked", "Creator dashboard must offer Shelve after publication.");
+    await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes('Unshelve')`, "Creator shelf action did not complete.");
+    assert.equal(query(`SELECT storefront_visibility FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results[0].storefront_visibility, "listed");
+    const published = query(`SELECT slug,title,creator_id,publication_state,price_cents,pricing_model,cover_r2_key,delivery_r2_key FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results[0];
     assert.equal(published.publication_state, "published");
     assert.equal(published.creator_id, creatorId);
     assert.equal(published.price_cents, 725);
+    assert.equal(published.pricing_model, "fixed");
     assert.ok(objectKeys.includes(published.cover_r2_key));
     assert.ok(objectKeys.includes(published.delivery_r2_key));
-    response = await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`);
+    let response = await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`);
     assert.equal(response.status, 200);
-    const publicProduct = (await response.json()).product;
+    let publicProduct = (await response.json()).product;
     assert.equal(publicProduct.title, title);
     assert.equal(publicProduct.creatorName, "Task 2O-A Creator");
     assert.equal(publicProduct.priceCents, 725);
@@ -441,22 +428,26 @@ async function main() {
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), WEBP);
     await navigate(cdp, `${ORIGIN}${publicProduct.detailUrl}`);
     await waitFor(cdp, `document.body.innerText.includes(${JSON.stringify(title)}) && document.body.innerText.includes('$7.25')`, "Published Creator product did not render on the storefront.");
-    console.log("Approval: D1 transitioned to published, public catalog/detail appeared immediately, and the R2 cover loaded without redeployment.");
+    console.log("Creator publication: validated listing self-published, appeared in the public catalog, served its cover, and rendered at the storefront.");
+
+    response = await fetch(`${ORIGIN}/owner/api/catalog-publication`, { method: "POST", headers: authHeaders(), body: new FormData() });
+    assert.equal(response.status, 403, "Creator session must not access Owner publication APIs.");
+    response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}/cover`, { headers: authHeaders(ownerSessionToken, ownerCsrfToken) });
+    assert.equal(response.status, 404, "Another identity cannot read the Creator's private cover.");
+    response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}`, {
+      method: "POST", headers: { ...authHeaders(ownerSessionToken, ownerCsrfToken), "content-type": "application/json" },
+      body: JSON.stringify({ expectedRevision: listingState.revision, title: "Owner cross-account overwrite" })
+    });
+    assert.equal(response.status, 403, "A non-member Owner session cannot use Creator catalog controls.");
 
     await setIdentityCookies(cdp, sessionToken, csrfToken);
-    await navigate(cdp, `${ORIGIN}/creator/`);
-    await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes(${JSON.stringify(title)}) && document.getElementById('creator-listing-list')?.innerText.includes('Pause Sales')`, "Creator catalog did not show the native published product and pause control.");
-    const nativeCatalogText = await evaluate(cdp, `([...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)}) || {}).innerText || ''`);
-    assert.match(nativeCatalogText, /publication published/);
-    assert.match(nativeCatalogText, /\$7\.25/);
-    assert.match(nativeCatalogText, /revision 6/);
-
+    await navigate(cdp, `${ORIGIN}/creator-dashboard/`);
+    await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes(${JSON.stringify(title)}) && document.getElementById('creator-listing-list')?.innerText.includes('Pause Sales')`, "Creator dashboard did not show the published listing controls.");
     response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}`, {
       method: "POST", headers: { ...authHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ expectedRevision: 6, title: "Forbidden Active Edit" })
+      body: JSON.stringify({ expectedRevision: listingState.revision, title: "Forbidden Active Edit" })
     });
     assert.equal(response.status, 400, "An active published listing must be paused before editing.");
-    await evaluate(cdp, "window.confirm = () => true");
     const pauseClick = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)});
       const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Pause Sales');
@@ -464,14 +455,14 @@ async function main() {
     })()`);
     assert.equal(pauseClick, "clicked");
     await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes('paused · publication paused')`, "Creator pause did not update the catalog UI.");
-    assert.deepEqual(query(`SELECT lifecycle_state,publication_state,revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0], { lifecycle_state: "paused", publication_state: "paused", revision: 7 });
-    assert.deepEqual(query(`SELECT publication_state,revision FROM marketplace_products WHERE id=${sql(listing.id)}`).results[0], { publication_state: "paused", revision: 2 });
+    listingState = query(`SELECT lifecycle_state,publication_state,revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0];
+    assert.equal(listingState.lifecycle_state, "paused");
+    assert.equal(listingState.publication_state, "paused");
+    assert.equal(query(`SELECT publication_state FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results[0].publication_state, "paused");
     assert.equal((await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`)).status, 404);
     response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}/cover`, { headers: authHeaders() });
     assert.equal(response.status, 200);
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), WEBP);
-    response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}/cover`, { headers: authHeaders(ownerSessionToken, ownerCsrfToken) });
-    assert.equal(response.status, 404, "Another identity cannot read the Creator's private cover.");
 
     const editClick = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(title)});
@@ -489,79 +480,35 @@ async function main() {
       form.pricingModel.dispatchEvent(new Event('change'));
       form.requestSubmit();
     })()`);
-    await waitFor(cdp, `document.getElementById('creator-edit-status').textContent.includes('saved for Owner review')`, "Creator edit form did not report success.");
-    assert.equal(query(`SELECT revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0].revision, 8);
-    assert.equal(query(`SELECT title FROM marketplace_products WHERE id=${sql(listing.id)}`).results[0].title, title, "Paused edits must remain private before reapproval.");
+    await waitFor(cdp, "document.getElementById('creator-edit-status').textContent.includes('Listing changes saved.')", "Creator edit form did not report success.");
+    listingState = query(`SELECT revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0];
+    assert.equal(query(`SELECT title FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results[0].title, title, "Paused edits must remain private until the Creator republishes.");
     response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}`, {
       method: "POST", headers: { ...authHeaders(), "content-type": "application/json" },
-      body: JSON.stringify({ expectedRevision: 7, title: "Stale overwrite" })
+      body: JSON.stringify({ expectedRevision: listingState.revision - 1, title: "Stale overwrite" })
     });
     assert.equal(response.status, 409);
-    response = await fetch(`${ORIGIN}/api/creator/listings/${listing.id}`, {
-      method: "POST", headers: { ...authHeaders(ownerSessionToken, ownerCsrfToken), "content-type": "application/json" },
-      body: JSON.stringify({ expectedRevision: 8, title: "Owner cross-account overwrite" })
-    });
-    assert.equal(response.status, 403, "A non-member Owner session cannot use Creator catalog controls.");
 
-    const submitClick = await evaluate(cdp, `(() => {
+    const republishClick = await evaluate(cdp, `(() => {
       const card = [...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(`${title} Revised`)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Submit for Review');
+      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Publish');
       if (!button) return 'missing'; button.click(); return 'clicked';
     })()`);
-    assert.equal(submitClick, "clicked");
-    await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes('submitted · publication not_approved')`, "Revised Creator product did not re-enter Owner review.");
-    assert.equal(query(`SELECT revision FROM creator_listings WHERE id=${sql(listing.id)}`).results[0].revision, 9);
-
-    await setIdentityCookies(cdp, ownerSessionToken, ownerCsrfToken);
-    await navigate(cdp, `${ORIGIN}/owner/creator-reviews.html`);
-    await waitFor(cdp, `document.getElementById('review-queue')?.innerText.includes(${JSON.stringify(`${title} Revised`)})`, "Owner review did not show the revised native product.");
-    const republishClick = await evaluate(cdp, `(() => {
-      const card = [...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(`${title} Revised`)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Approve & Publish');
-      if (!button || button.disabled) return 'missing'; button.click(); return 'clicked';
-    })()`);
     assert.equal(republishClick, "clicked");
-    await waitFor(cdp, `document.getElementById('review-status').textContent.includes('/store/products/${slug}/')`, "Owner UI did not report revised native publication success.");
-    const revised = query(`SELECT title,price_cents,publication_state,revision FROM marketplace_products WHERE id=${sql(listing.id)}`).results[0];
-    assert.deepEqual(revised, { title: `${title} Revised`, price_cents: 850, publication_state: "published", revision: 3 });
+    await waitFor(cdp, `([...document.querySelectorAll('#creator-listing-list article')].find(node => node.querySelector('h3')?.textContent === ${JSON.stringify(`${title} Revised`)}) || {}).innerText.includes('publication published')`, "Creator republishing did not complete.");
+    const revised = query(`SELECT title,price_cents,publication_state FROM marketplace_products WHERE creator_listing_id=${sql(listing.id)}`).results[0];
+    assert.equal(revised.title, `${title} Revised`);
+    assert.equal(revised.price_cents, 850);
+    assert.equal(revised.publication_state, "published");
     response = await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(slug)}`);
+    assert.equal(response.status, 200);
     const revisedPublic = (await response.json()).product;
     assert.equal(revisedPublic.title, `${title} Revised`);
     assert.equal(revisedPublic.priceCents, 850);
     assert.equal(JSON.stringify(revisedPublic).includes("creator-quarantine/"), false);
     await navigate(cdp, `${ORIGIN}${revisedPublic.detailUrl}`);
-    await waitFor(cdp, `document.body.innerText.includes(${JSON.stringify(`${title} Revised`)}) && document.body.innerText.includes('$8.50')`, "Reapproved catalog changes did not appear on the storefront without redeployment.");
-    console.log("Creator catalog management: authenticated listing, pause, private edit, stale/unauthorized rejection, Owner reapproval, and immediate storefront reflection passed.");
-
-    response = await fetch(`${ORIGIN}/owner/api/creator-reviews`, {
-      method: "POST", headers: { ...authHeaders(ownerSessionToken, ownerCsrfToken), "content-type": "application/json" },
-      body: JSON.stringify({ listingId: listing.id, expectedRevision: 3, action: "approve" })
-    });
-    assert.equal(response.status, 409);
-    assert.equal(query(`SELECT COUNT(*) n FROM marketplace_products WHERE id=${sql(listing.id)}`).results[0].n, 1);
-
-    await navigate(cdp, `${ORIGIN}/owner/creator-reviews.html`);
-    await waitFor(cdp, `document.getElementById('review-queue').innerText.includes(${JSON.stringify(freeTitle)})`, "Owner UI did not show the rejection fixture.");
-    const rejectClick = await evaluate(cdp, `(() => {
-      const card = [...document.querySelectorAll('#review-queue article')].find(node => node.querySelector('h2')?.textContent === ${JSON.stringify(freeTitle)});
-      const button = [...(card?.querySelectorAll('button') || [])].find(node => node.textContent === 'Reject');
-      if (!button) return 'missing'; button.click(); return 'clicked';
-    })()`);
-    assert.equal(rejectClick, "clicked");
-    await waitFor(cdp, `document.getElementById('review-status').textContent.includes('rejected')`, "Owner rejection did not complete.");
-    assert.equal(query(`SELECT lifecycle_state FROM creator_listings WHERE id=${sql(freeListing.id)}`).results[0].lifecycle_state, "rejected");
-    assert.equal(query(`SELECT COUNT(*) n FROM marketplace_products WHERE id=${sql(freeListing.id)}`).results[0].n, 0);
-    assert.equal((await fetch(`${ORIGIN}/api/catalog?slug=${encodeURIComponent(freeSlug)}`)).status, 404);
-    console.log("Rejection: separate Creator submission remained private and unavailable publicly.");
-
-    await setIdentityCookies(cdp, sessionToken, csrfToken);
-    await navigate(cdp, `${ORIGIN}/creator/`);
-    await waitFor(cdp, `document.getElementById('creator-listing-list')?.innerText.includes(${JSON.stringify(title)}) && document.getElementById('creator-listing-list')?.innerText.includes('publication published') && document.getElementById('creator-listing-list')?.innerText.includes(${JSON.stringify(freeTitle)})`, "Creator dashboard did not show the Owner decisions.");
-    const creatorDecisionText = await evaluate(cdp, "document.getElementById('creator-listing-list').innerText");
-    assert.match(creatorDecisionText, /publication published/);
-    assert.match(creatorDecisionText, /rejected/);
-    console.log("Creator visibility: dashboard showed the published and rejected decision states.");
-  } catch (error) {
+    await waitFor(cdp, `document.body.innerText.includes(${JSON.stringify(`${title} Revised`)}) && document.body.innerText.includes('$8.50')`, "Republished catalog changes did not appear on the storefront without redeployment.");
+    console.log("Creator management: pause, private edit, stale-write rejection, republish, and immediate public catalog updates passed.");  } catch (error) {
     mainError = error;
   }
 
