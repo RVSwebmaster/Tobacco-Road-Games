@@ -36,7 +36,7 @@ function ConvertFrom-WranglerJson {
 
   $match = [regex]::Match($Output, '(?s)\[\s*\{.*\}\s*\]')
   if (-not $match.Success) { throw "Wrangler did not return a JSON array." }
-  return ,@($match.Value | ConvertFrom-Json -ErrorAction Stop)
+  return $match.Value | ConvertFrom-Json -ErrorAction Stop
 }
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
