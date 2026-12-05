@@ -20,17 +20,12 @@ function Write-JsonNoBom {
 function Invoke-WranglerCaptured {
   param([Parameter(Mandatory = $true)][string[]]$Arguments)
 
-  $startInfo = [System.Diagnostics.ProcessStartInfo]::new("node.exe")
-  $startInfo.UseShellExecute = $false
-  $startInfo.RedirectStandardOutput = $true
-  $startInfo.RedirectStandardError = $true
-  [void]$startInfo.ArgumentList.Add($wranglerCli)
-  foreach ($argument in $Arguments) { [void]$startInfo.ArgumentList.Add($argument) }
-  $process = [System.Diagnostics.Process]::Start($startInfo)
-  $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-  $stderrTask = $process.StandardError.ReadToEndAsync()
-  $process.WaitForExit()
-  [pscustomobject]@{ ExitCode = $process.ExitCode; Stdout = $stdoutTask.GetAwaiter().GetResult(); Stderr = $stderrTask.GetAwaiter().GetResult() }
+  $stderrPath = Join-Path $env:TEMP ("trg-wrangler-$([guid]::NewGuid().ToString('N')).stderr")
+  $stdout = & node.exe $wranglerCli @Arguments 2> $stderrPath
+  $exitCode = $LASTEXITCODE
+  $stderr = if (Test-Path -LiteralPath $stderrPath) { Get-Content -LiteralPath $stderrPath -Raw } else { "" }
+  if (Test-Path -LiteralPath $stderrPath) { Remove-Item -LiteralPath $stderrPath }
+  [pscustomobject]@{ ExitCode = $exitCode; Stdout = ($stdout | Out-String); Stderr = $stderr }
 }
 
 
