@@ -94,7 +94,7 @@ function Get-MigrationSchemaState {
     $selects += "SELECT 'column' AS kind,'$table' AS object_name,name AS detail FROM pragma_table_info('$table')"
   }
   $query = "$($selects -join ' UNION ALL ') ORDER BY kind,object_name,detail"
-  $queryArgs = @("wrangler", "d1", "execute", $Migration.databaseBinding, "--remote", "--command", $query, "--json", "--cwd", $SourceDirectory)
+  $queryArgs = @("d1", "execute", $Migration.databaseBinding, "--remote", "--command", $query, "--json", "--cwd", $SourceDirectory)
   if ($TargetName -ne "preview") { $queryArgs += @("--env", "production") }
   $schemaQuery = Invoke-WranglerCaptured -Arguments $queryArgs
   if ($schemaQuery.ExitCode -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id): $($schemaQuery.Stderr.Trim())" }
@@ -179,7 +179,7 @@ function Invoke-ReleaseMigrations {
       if (-not $state.PreconditionsPresent) { throw "Migration $($migration.id) precondition tables are missing in $TargetName D1." }
       $migrationPath = [System.IO.Path]::GetFullPath((Join-Path $SourceDirectory $migration.file))
       if (-not $migrationPath.StartsWith($SourceDirectory, [System.StringComparison]::OrdinalIgnoreCase)) { throw "Migration path escaped the immutable source archive." }
-      $migrationArgs = @("wrangler", "d1", "execute", $migration.databaseBinding, "--remote", "--file", $migrationPath, "--yes", "--cwd", $SourceDirectory)
+      $migrationArgs = @("d1", "execute", $migration.databaseBinding, "--remote", "--file", $migrationPath, "--yes", "--cwd", $SourceDirectory)
       if ($TargetName -ne "preview") { $migrationArgs += @("--env", "production") }
       $migrationResult = Invoke-WranglerCaptured -Arguments $migrationArgs
       if ($migrationResult.Stdout) { Write-Host $migrationResult.Stdout.TrimEnd() }
@@ -240,8 +240,10 @@ foreach ($check in $checks) {
 
 $configPath = Join-Path $sourceRoot "wrangler.toml"
 if (Test-Path -LiteralPath $configPath) { throw "Unexpected Wrangler config already exists in the release workspace." }
-& npx wrangler pages download config $targetConfig.projectName --cwd $sourceRoot --force
-if ($LASTEXITCODE -ne 0) { throw "Could not download target Pages configuration." }
+$downloadConfigResult = Invoke-WranglerCaptured -Arguments @("pages", "download", "config", $targetConfig.projectName, "--cwd", $sourceRoot, "--force")
+if ($downloadConfigResult.Stdout) { Write-Host $downloadConfigResult.Stdout.TrimEnd() }
+if ($downloadConfigResult.Stderr) { Write-Host $downloadConfigResult.Stderr.TrimEnd() }
+if ($downloadConfigResult.ExitCode -ne 0) { throw "Could not download target Pages configuration." }
 if (-not (Test-Path -LiteralPath $configPath)) { throw "Cloudflare did not write the target Wrangler config." }
 
 # Wrangler can emit an empty placement table which its deploy parser rejects; remove only that empty temp table.
@@ -271,9 +273,9 @@ if ($LASTEXITCODE -ne 0) { throw "Target Pages bindings or variables do not matc
 
 $wranglerEnvironment = if ($Target -eq "preview") { "preview" } else { "production" }
 $deploymentListPath = Join-Path $releaseRoot "$Target-deployments.json"
-$deploymentListOutput = & npx wrangler pages deployment list --project-name $targetConfig.projectName --environment $wranglerEnvironment --cwd $sourceRoot --json
-if ($LASTEXITCODE -ne 0) { throw "Could not verify the target project's current deployment branch." }
-$deploymentList = ($deploymentListOutput | Out-String) | ConvertFrom-Json
+$deploymentListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", $wranglerEnvironment, "--cwd", $sourceRoot, "--json")
+if ($deploymentListResult.ExitCode -ne 0) { throw "Could not verify the target project's current deployment branch." }
+$deploymentList = $deploymentListResult.Stdout | ConvertFrom-Json
 $matchingCurrent = @($deploymentList | Where-Object {
   $_.Environment -eq $targetConfig.deploymentEnvironment -and
   $_.Branch -eq $targetConfig.deploymentBranch -and
@@ -286,9 +288,9 @@ if ($Target -eq "preview") {
   if ($targetConfig.deploymentBranch -eq $targetConfig.projectProductionBranch) {
     throw "Preview branch cannot equal the Pages project's production branch."
   }
-  $productionListOutput = & npx wrangler pages deployment list --project-name $targetConfig.projectName --environment production --cwd $sourceRoot --json
-  if ($LASTEXITCODE -ne 0) { throw "Could not verify the Preview project's production guard branch." }
-  $productionList = ($productionListOutput | Out-String) | ConvertFrom-Json
+  $productionListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", "production", "--cwd", $sourceRoot, "--json")
+  if ($productionListResult.ExitCode -ne 0) { throw "Could not verify the Preview project's production guard branch." }
+  $productionList = $productionListResult.Stdout | ConvertFrom-Json
   $guardDeployment = @($productionList | Where-Object {
     $_.Environment -eq "Production" -and $_.Branch -eq $targetConfig.projectProductionBranch
   })
@@ -337,7 +339,7 @@ node.exe $pipeline check-promotion --target $Target --release-id $ReleaseId
 if ($LASTEXITCODE -ne 0) { throw "Promotion gate failed after migration verification; no deployment was started." }
 
 $deployArgs = @(
-  "wrangler", "pages", "deploy", $pagesOutput,
+  "pages", "deploy", $pagesOutput,
   "--cwd", $sourceRoot,
   "--project-name", $targetConfig.projectName,
   "--branch", $targetConfig.deploymentBranch,
@@ -345,18 +347,19 @@ $deployArgs = @(
   "--commit-message", $manifest.commitMessage,
   "--commit-dirty=false"
 )
-$deployOutput = & npx @deployArgs 2>&1
-if ($LASTEXITCODE -ne 0) { $deployOutput | ForEach-Object { Write-Host $_ }; throw "Cloudflare Pages deployment failed." }
-$deployOutput | ForEach-Object { Write-Host $_ }
-$deployText = $deployOutput | Out-String
+$deployResult = Invoke-WranglerCaptured -Arguments $deployArgs
+if ($deployResult.Stdout) { Write-Host $deployResult.Stdout.TrimEnd() }
+if ($deployResult.Stderr) { Write-Host $deployResult.Stderr.TrimEnd() }
+if ($deployResult.ExitCode -ne 0) { throw "Cloudflare Pages deployment failed." }
+$deployText = "$($deployResult.Stdout)`n$($deployResult.Stderr)"
 $urlPattern = 'https://[a-f0-9]{8}\.' + [regex]::Escape($targetConfig.projectName) + '\.pages\.dev'
 $urlMatch = [regex]::Match($deployText, $urlPattern)
 if (-not $urlMatch.Success) { throw "Deployment completed without an immutable Pages URL in Wrangler output." }
 $deploymentUrl = $urlMatch.Value
 
-$deploymentListOutput = & npx wrangler pages deployment list --project-name $targetConfig.projectName --environment $wranglerEnvironment --cwd $sourceRoot --json
-if ($LASTEXITCODE -ne 0) { throw "Deployment completed but its Cloudflare metadata could not be read." }
-$deploymentList = ($deploymentListOutput | Out-String) | ConvertFrom-Json
+$deploymentListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", $wranglerEnvironment, "--cwd", $sourceRoot, "--json")
+if ($deploymentListResult.ExitCode -ne 0) { throw "Deployment completed but its Cloudflare metadata could not be read." }
+$deploymentList = $deploymentListResult.Stdout | ConvertFrom-Json
 $deployment = $deploymentList | Where-Object { $_.Deployment -eq $deploymentUrl } | Select-Object -First 1
 if (-not $deployment) { throw "Deployment URL was not found in the target Pages deployment metadata." }
 $deploymentListPath = Join-Path $releaseRoot "$Target-deployments.json"
