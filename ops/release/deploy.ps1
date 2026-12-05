@@ -31,30 +31,12 @@ function Invoke-WranglerCaptured {
   [pscustomobject]@{ ExitCode = $exitCode; Stdout = ($output | Out-String); Stderr = "" }
 }
 
-function ConvertFrom-WranglerJson {
+function Get-WranglerJsonText {
   param([Parameter(Mandatory = $true)][string]$Output)
 
   $match = [regex]::Match($Output, '(?s)\[\s*\{.*\}\s*\]')
   if (-not $match.Success) { throw "Wrangler did not return a JSON array." }
-  return $match.Value | ConvertFrom-Json -ErrorAction Stop
-}
-
-$repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-$pipeline = Join-Path $repoRoot "scripts\release-pipeline.mjs"
-$wranglerCli = Join-Path $repoRoot "node_modules\wrangler\bin\wrangler.js"
-if (-not (Test-Path -LiteralPath $wranglerCli)) { throw "Pinned local Wrangler CLI is unavailable: $wranglerCli" }
-$environmentMap = Get-Content -LiteralPath (Join-Path $repoRoot "ops\release\environments.json") -Raw | ConvertFrom-Json
-$targetConfig = $environmentMap.$Target
-$releaseRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot ".wrangler\release-pipeline\$ReleaseId"))
-$manifestPath = Join-Path $releaseRoot "manifest.json"
-if (-not (Test-Path -LiteralPath $manifestPath)) { throw "Release manifest not found: $manifestPath" }
-$manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-$sourceRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $manifest.artifact.sourceRoot))
-$pagesOutput = [System.IO.Path]::GetFullPath((Join-Path $repoRoot $manifest.artifact.pagesOutput))
-$expectedReleaseRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot ".wrangler\release-pipeline"))
-if (-not $sourceRoot.StartsWith($expectedReleaseRoot, [System.StringComparison]::OrdinalIgnoreCase) -or
-    -not $pagesOutput.StartsWith($sourceRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-  throw "Release artifact path is outside the ignored release workspace."
+  return $match.Value
 }
 
 function Get-MigrationSchemaState {
@@ -103,7 +85,7 @@ function Get-MigrationSchemaState {
   if ($TargetName -ne "preview") { $queryArgs += @("--env", "production") }
   $schemaQuery = Invoke-WranglerCaptured -Arguments $queryArgs
   if ($schemaQuery.ExitCode -ne 0) { throw "Could not read the $TargetName D1 schema for migration $($Migration.id): $($schemaQuery.Stderr.Trim())" }
-  try { $responses = @(ConvertFrom-WranglerJson -Output $schemaQuery.Stdout) }
+  try { $responses = @(Get-WranglerJsonText -Output $schemaQuery.Stdout | ConvertFrom-Json -ErrorAction Stop) }
   catch { throw "Wrangler returned unreadable schema JSON for $TargetName migration $($Migration.id)." }
   if ($responses.Count -ne 1 -or $responses[0].success -ne $true) {
     throw "D1 schema query did not complete for $TargetName migration $($Migration.id)."
@@ -280,7 +262,7 @@ $wranglerEnvironment = if ($Target -eq "preview") { "preview" } else { "producti
 $deploymentListPath = Join-Path $releaseRoot "$Target-deployments.json"
 $deploymentListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", $wranglerEnvironment, "--cwd", $sourceRoot, "--json")
 if ($deploymentListResult.ExitCode -ne 0) { throw "Could not verify the target project's current deployment branch." }
-$deploymentList = ConvertFrom-WranglerJson -Output $deploymentListResult.Stdout
+$deploymentList = (Get-WranglerJsonText -Output $deploymentListResult.Stdout) | ConvertFrom-Json -ErrorAction Stop
 $matchingCurrent = @($deploymentList | Where-Object {
   $_.Environment -eq $targetConfig.deploymentEnvironment -and
   $_.Branch -eq $targetConfig.deploymentBranch -and
@@ -295,7 +277,7 @@ if ($Target -eq "preview") {
   }
   $productionListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", "production", "--cwd", $sourceRoot, "--json")
   if ($productionListResult.ExitCode -ne 0) { throw "Could not verify the Preview project's production guard branch." }
-  $productionList = ConvertFrom-WranglerJson -Output $productionListResult.Stdout
+  $productionList = (Get-WranglerJsonText -Output $productionListResult.Stdout) | ConvertFrom-Json -ErrorAction Stop
   $guardDeployment = @($productionList | Where-Object {
     $_.Environment -eq "Production" -and $_.Branch -eq $targetConfig.projectProductionBranch
   })
@@ -364,7 +346,7 @@ $deploymentUrl = $urlMatch.Value
 
 $deploymentListResult = Invoke-WranglerCaptured -Arguments @("pages", "deployment", "list", "--project-name", $targetConfig.projectName, "--environment", $wranglerEnvironment, "--cwd", $sourceRoot, "--json")
 if ($deploymentListResult.ExitCode -ne 0) { throw "Deployment completed but its Cloudflare metadata could not be read." }
-$deploymentList = ConvertFrom-WranglerJson -Output $deploymentListResult.Stdout
+$deploymentList = (Get-WranglerJsonText -Output $deploymentListResult.Stdout) | ConvertFrom-Json -ErrorAction Stop
 $deployment = $deploymentList | Where-Object { $_.Deployment -eq $deploymentUrl } | Select-Object -First 1
 if (-not $deployment) { throw "Deployment URL was not found in the target Pages deployment metadata." }
 $deploymentListPath = Join-Path $releaseRoot "$Target-deployments.json"
