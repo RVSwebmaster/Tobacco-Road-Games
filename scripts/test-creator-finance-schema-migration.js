@@ -63,8 +63,9 @@ async function main() {
   const manifest = require("../ops/release/migrations.json");
   const entry = manifest.migrations.find((migration) => migration.id === "creator-finance-schema-086");
   assert.ok(entry, "The focused migration must be in the release ledger.");
-  const hash = require("node:crypto").createHash("sha256").update(fs.readFileSync(migrationPath)).digest("hex");
-  assert.equal(hash, entry.sha256, "The release ledger must bind the exact migration SQL.");
+  const releasePipeline = await import(pathToFileURL(path.join(ROOT, "scripts/release-pipeline.mjs")).href + `?${Math.random()}`);
+  assert.equal(releasePipeline.migrationSqlHashMatches(fs.readFileSync(migrationPath, "utf8"), entry.sha256), true,
+    "The release ledger must bind the exact migration SQL across Windows line endings.");
   console.log("Creator finance schema migration tests passed.");
 }
 
