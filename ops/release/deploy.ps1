@@ -44,8 +44,16 @@ function Get-MigrationSchemaState {
   $tableNames = @(@($Migration.preconditions.tables) + @($Migration.postconditions.tables) | Select-Object -Unique)
   $indexNames = @($Migration.postconditions.indexes)
   $triggerNames = @($Migration.postconditions.triggers)
+  $columnSpecs = @()
+  if ($null -ne $Migration.postconditions.columns) { $columnSpecs = @($Migration.postconditions.columns) }
+  $columnTables = @($columnSpecs | ForEach-Object { $_.table } | Select-Object -Unique)
   foreach ($name in @($tableNames + $indexNames + $triggerNames)) {
     if ($name -notmatch '^[A-Za-z0-9_]+$') { throw "Unexpected schema identifier in migration ledger: $name" }
+  }
+  foreach ($columnSpec in $columnSpecs) {
+    if ($columnSpec.table -notmatch '^[A-Za-z0-9_]+$' -or $columnSpec.name -notmatch '^[A-Za-z0-9_]+$') {
+      throw "Unexpected table or column identifier in migration ledger: $($columnSpec.table).$($columnSpec.name)"
+    }
   }
   $clauses = @()
   if ($tableNames.Count -gt 0) {
@@ -62,6 +70,9 @@ function Get-MigrationSchemaState {
   }
   $selects = @("SELECT type AS kind,name AS object_name,'' AS detail FROM sqlite_master WHERE $($clauses -join ' OR ')")
   foreach ($table in @($Migration.postconditions.tables)) {
+    $selects += "SELECT 'column' AS kind,'$table' AS object_name,name AS detail FROM pragma_table_info('$table')"
+  }
+  foreach ($table in $columnTables) {
     $selects += "SELECT 'column' AS kind,'$table' AS object_name,name AS detail FROM pragma_table_info('$table')"
   }
   $query = "$($selects -join ' UNION ALL ') ORDER BY kind,object_name,detail"
@@ -105,9 +116,18 @@ function Get-MigrationSchemaState {
       }
     }
   }
+  foreach ($columnSpec in $columnSpecs) {
+    if (-not @($objects | Where-Object { $_.kind -eq "column" -and $_.object_name -eq $columnSpec.table -and $_.detail -eq $columnSpec.name }).Count) {
+      $allColumnsPresent = $false
+    }
+  }
+  $anyExpectedColumnPresent = @($columnSpecs | Where-Object {
+    $spec = $_
+    @($objects | Where-Object { $_.kind -eq "column" -and $_.object_name -eq $spec.table -and $_.detail -eq $spec.name }).Count -gt 0
+  }).Count -gt 0
   return [pscustomobject]@{
     AllPostconditionsPresent = ($allObjectsPresent -and $allColumnsPresent)
-    AnyMigrationObjectPresent = $anyMigrationObjectPresent
+    AnyMigrationObjectPresent = ($anyMigrationObjectPresent -or $anyExpectedColumnPresent)
     PreconditionsPresent = $preconditionsPresent
   }
 }
@@ -177,6 +197,7 @@ if ($LASTEXITCODE -ne 0) { throw "Release artifact verification failed." }
 $checks = @(
   "test-account-auth.js",
   "test-account-native-ui.js",
+  "test-creator-finance-schema-migration.js",
   "test-creator-pdf-intake.js",
   "test-member-profile-access.js",
   "test-member-profile-library.js",

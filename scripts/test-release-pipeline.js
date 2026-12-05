@@ -147,6 +147,19 @@ bucket_name = "trg-products-acceptance"
   assert.equal(pipeline.migrationSqlHashMatches(shelfSql, shelfMigration.sha256), true, "Migration hashes must match across LF and CRLF working-tree/archive forms.");
   assert.equal(pipeline.migrationSqlHashMatches(shelfSql.replace("creator_profile_shelf_selections", "creator_profile_shelf_assignments"), shelfMigration.sha256), false, "Changing migration SQL must still invalidate its ledger hash.");
 
+  const creatorFinanceMigration = migrationLedger.migrations.find((entry) => entry.id === "creator-finance-schema-086");
+  assert.ok(creatorFinanceMigration, "The focused Creator finance schema repair must be release-tracked.");
+  const creatorFinanceSql = fs.readFileSync(path.resolve(__dirname, "..", creatorFinanceMigration.file), "utf8");
+  assert.equal(pipeline.migrationSqlHashMatches(creatorFinanceSql, creatorFinanceMigration.sha256), true, "Creator finance migration SQL must match its release-ledger hash.");
+  assert.deepEqual(creatorFinanceMigration.databaseIds, {
+    preview: environments.preview.bindings.preview.d1.TRG_ORDERS,
+    staging: environments.staging.bindings.production.d1.TRG_ORDERS,
+    production: environments.production.bindings.production.d1.TRG_ORDERS
+  }, "Creator finance migration targets must remain bound to the isolated environment databases.");
+  assert.equal(creatorFinanceMigration.postconditions.columns.length, 11, "Release schema verification must cover each additive order and sale snapshot column.");
+  assert.ok(creatorFinanceMigration.postconditions.tables.includes("stripe_order_fee_allocations"));
+  assert.ok(creatorFinanceMigration.postconditions.tables.includes("stripe_order_fee_reconciliations"));
+
   const developmentSha = "2".repeat(40);
   const candidateSha = "3".repeat(40);
   assert.equal(pipeline.validateSourceLineage({ mainSha: sha, developmentSha, candidateSha, developmentDescendsFromMain: true, candidateDescendsFromDevelopment: true }).ok, true, "normal development and release ancestry should pass");
