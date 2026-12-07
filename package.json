@@ -112,5 +112,8 @@
     "@simplewebauthn/server": "^13.3.3",
     "jose": "^6.2.3",
     "pdfjs-dist": "4.10.38"
+  },
+  "devDependencies": {
+    "wrangler": "4.156.2"
   }
 }
