@@ -13,9 +13,24 @@ async function main() {
 
   const markerCalls = [];
   const publicMarker = { commitSha: sha, releaseId: "release-under-test", sourceOutputSha256: manifestSha };
+  assert.equal(
+    pipeline.releaseMarkerOrigin("preview", "https://deployment.pages.dev", "https://store.example"),
+    "https://deployment.pages.dev",
+    "Preview must verify the immutable deployment URL instead of the project's unrelated base alias"
+  );
+  assert.equal(
+    pipeline.releaseMarkerOrigin("staging", "https://staging-deployment.pages.dev", "https://staging.example"),
+    "https://staging-deployment.pages.dev",
+    "Staging must verify the immutable deployment URL"
+  );
+  assert.equal(
+    pipeline.releaseMarkerOrigin("production", "https://deployment.pages.dev", "https://store.example"),
+    "https://store.example",
+    "Production must verify through its public origin when Pages aliases are Access-protected"
+  );
   const fetchedMarker = await pipeline.fetchReleaseMarker(
     "https://deployment.pages.dev",
-    "https://store.example",
+    pipeline.releaseMarkerOrigin("preview", "https://deployment.pages.dev", "https://store.example"),
     async (url, options) => {
       markerCalls.push({ url: String(url), options });
       return {
@@ -25,12 +40,12 @@ async function main() {
       };
     }
   );
-  assert.deepEqual(fetchedMarker, publicMarker, "release marker should be read through the configured public origin");
-  assert.equal(markerCalls[0].url, "https://store.example/trg-release.json", "protected Pages deployment aliases must not be used for marker retrieval");
+  assert.deepEqual(fetchedMarker, publicMarker, "release marker should be read from the target selected for this environment");
+  assert.equal(markerCalls[0].url, "https://deployment.pages.dev/trg-release.json", "Preview must use its immutable deployment URL");
   assert.equal(markerCalls[0].options.redirect, "error", "release marker checks must reject Access redirects");
   const accessResponseMarker = await pipeline.fetchReleaseMarker(
     "https://deployment.pages.dev",
-    "https://store.example",
+    pipeline.releaseMarkerOrigin("production", "https://deployment.pages.dev", "https://store.example"),
     async () => ({
       ok: false,
       headers: { get: () => "text/html; charset=UTF-8" },
@@ -38,6 +53,20 @@ async function main() {
     })
   );
   assert.equal(accessResponseMarker, null, "HTML/Access responses must never be treated as release-marker JSON");
+  const productionMarkerCalls = [];
+  await pipeline.fetchReleaseMarker(
+    "https://deployment.pages.dev",
+    pipeline.releaseMarkerOrigin("production", "https://deployment.pages.dev", "https://store.example"),
+    async (url) => {
+      productionMarkerCalls.push(String(url));
+      return {
+        ok: true,
+        headers: { get: (name) => name.toLowerCase() === "content-type" ? "application/json" : null },
+        json: async () => publicMarker
+      };
+    }
+  );
+  assert.equal(productionMarkerCalls[0], "https://store.example/trg-release.json", "Production marker retrieval must use the public custom-domain origin");
 
   const stagingToml = `name = "tobacco-road-games-staging"
 [vars]

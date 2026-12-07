@@ -649,7 +649,10 @@ async function runApprovePreview(argv) {
   const list = readJson(deploymentFile);
   const deployment = findDeployment(list, deploymentId);
   const expected = readJson(ENVIRONMENT_FILE).preview;
-  const marker = await fetchReleaseMarker(deployment?.Deployment, expected.publicOrigin);
+  const marker = await fetchReleaseMarker(
+    deployment?.Deployment,
+    releaseMarkerOrigin("preview", deployment?.Deployment, expected.publicOrigin)
+  );
   const gate = validateDeploymentRecord({ target: "preview", manifest: result.manifest, deployment, publicMarker: marker });
   if (!gate.ok) throw new Error(gate.errors.join("\n"));
   const previewHostSuffix = new URL(expected.publicOrigin).hostname;
@@ -681,7 +684,10 @@ async function runRecordDeployment(argv) {
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const deployment = findDeployment(readJson(deploymentFile), deploymentId);
   const expected = readJson(ENVIRONMENT_FILE)[target];
-  const marker = await fetchReleaseMarker(deployment?.Deployment, expected?.publicOrigin);
+  const marker = await fetchReleaseMarker(
+    deployment?.Deployment,
+    releaseMarkerOrigin(target, deployment?.Deployment, expected?.publicOrigin)
+  );
   const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
   if (!gate.ok) throw new Error(gate.errors.join("\n"));
   const record = {
@@ -830,18 +836,25 @@ async function runVerifyDeployment(argv) {
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const deployment = findDeployment(readJson(deploymentFile), deploymentId);
   const expected = readJson(ENVIRONMENT_FILE)[target];
-  const marker = await fetchReleaseMarker(deployment?.Deployment, expected?.publicOrigin);
+  const marker = await fetchReleaseMarker(
+    deployment?.Deployment,
+    releaseMarkerOrigin(target, deployment?.Deployment, expected?.publicOrigin)
+  );
   const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
   console.log(JSON.stringify({ target, deploymentId, commitSha: result.manifest.commitSha, manifestSha256: result.manifest.manifestSha256, ok: gate.ok, errors: gate.errors }, null, 2));
   if (!gate.ok) process.exitCode = 1;
 }
 
-export async function fetchReleaseMarker(deploymentUrl, publicOrigin, fetcher = fetch) {
-  if (!deploymentUrl || !publicOrigin) return null;
+export function releaseMarkerOrigin(target, deploymentUrl, publicOrigin) {
+  return target === "production" ? publicOrigin : deploymentUrl;
+}
+
+export async function fetchReleaseMarker(deploymentUrl, markerOrigin, fetcher = fetch) {
+  if (!deploymentUrl || !markerOrigin) return null;
   let markerUrl;
   try {
     const deployment = new URL(deploymentUrl);
-    const origin = new URL(publicOrigin);
+    const origin = new URL(markerOrigin);
     if (deployment.protocol !== "https:" || origin.protocol !== "https:") return null;
     markerUrl = new URL("/trg-release.json", origin);
   } catch {
