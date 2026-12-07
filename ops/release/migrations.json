@@ -164,7 +164,7 @@
         "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
         "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
       },
-      "targets": ["staging"],
+      "targets": ["staging", "production"],
       "preconditions": {
         "tables": ["orders", "order_items", "creator_sale_snapshots", "creator_commission_category_assignments", "marketplace_creators", "users"],
         "effect": "Add eleven nullable/defaulted snapshot/classification columns, two empty constrained fee tables, and one allocation index. Preserve all order, sale, and account rows; existing sale classifications default to standard but remain explicitly unverified."

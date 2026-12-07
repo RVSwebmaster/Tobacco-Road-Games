@@ -213,7 +213,8 @@ bucket_name = "trg-products-acceptance"
     staging: environments.staging.bindings.production.d1.TRG_ORDERS,
     production: environments.production.bindings.production.d1.TRG_ORDERS
   }, "Creator finance migration targets must remain bound to the isolated environment databases.");
-  assert.deepEqual(creatorFinanceMigration.targets, ["staging"], "This release migration must never apply to Preview or Production.");
+  assert.deepEqual(creatorFinanceMigration.targets, ["staging", "production"], "Creator finance migration may be verified on Staging and Production only; Preview remains excluded.");
+  assert.equal(creatorFinanceMigration.targets.includes("preview"), false, "Creator finance migration must never apply to Preview.");
   assert.equal(creatorFinanceMigration.postconditions.columns.length, 11, "Release schema verification must cover each additive order and sale snapshot column.");
   assert.ok(creatorFinanceMigration.postconditions.tables.includes("stripe_order_fee_allocations"));
   assert.ok(creatorFinanceMigration.postconditions.tables.includes("stripe_order_fee_reconciliations"));
