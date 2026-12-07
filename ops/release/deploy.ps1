@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+. (Join-Path $PSScriptRoot "wrangler-config-lifecycle.ps1")
 
 function Write-JsonNoBom {
   param(
@@ -196,9 +197,13 @@ foreach ($check in $checks) {
 }
 
 $configPath = Join-Path $sourceRoot "wrangler.toml"
-if (Test-Path -LiteralPath $configPath) { throw "Unexpected Wrangler config already exists in the release workspace." }
-& npx wrangler pages download config $targetConfig.projectName --cwd $sourceRoot --force
-if ($LASTEXITCODE -ne 0) { throw "Could not download target Pages configuration." }
+Invoke-WithTemporaryWranglerConfig -ConfigPath $configPath -Download {
+  $downloadOutput = & npx wrangler pages download config $targetConfig.projectName --cwd $sourceRoot --force 2>&1
+  [pscustomobject]@{ Output = $downloadOutput; ExitCode = $LASTEXITCODE }
+} -Operation {
+param($downloadConfigResult)
+$downloadConfigResult.Output | ForEach-Object { Write-Host $_ }
+if ($downloadConfigResult.ExitCode -ne 0) { throw "Could not download target Pages configuration." }
 if (-not (Test-Path -LiteralPath $configPath)) { throw "Cloudflare did not write the target Wrangler config." }
 
 # Wrangler can emit an empty placement table which its deploy parser rejects; remove only that empty temp table.
@@ -315,4 +320,5 @@ if ($Target -eq "production") {
   if ($LASTEXITCODE -ne 0) { throw "Production smoke verification failed." }
   node.exe $pipeline finalize-record --release-id $ReleaseId
   if ($LASTEXITCODE -ne 0) { throw "Release record could not be finalized." }
+}
 }
