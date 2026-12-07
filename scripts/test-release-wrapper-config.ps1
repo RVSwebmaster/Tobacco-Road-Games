@@ -10,7 +10,7 @@ New-Item -ItemType Directory -Path (Split-Path -Parent $artifactPath) -Force | O
 New-Item -ItemType Directory -Path (Join-Path $sourceRoot "node_modules\wrangler\bin") -Force | Out-Null
 [System.IO.File]::WriteAllText($artifactPath, "immutable app artifact")
 [System.IO.File]::WriteAllText($manifestPath, "immutable release manifest")
-[System.IO.File]::WriteAllText((Join-Path $sourceRoot "package-lock.json"), '{"packages":{"node_modules/wrangler":{"version":"4.171.1"}}}')
+[System.IO.File]::WriteAllText((Join-Path $sourceRoot "package-lock.json"), '{"packages":{"":{"name":"trg-fixture"},"node_modules/wrangler":{"version":"4.171.1"}}}')
 [System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\package.json"), '{"version":"4.171.1"}')
 [System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\bin\wrangler.js"), "pinned release Wrangler")
 $staleCli = Join-Path $testRoot "node_modules\wrangler\bin\wrangler.js"

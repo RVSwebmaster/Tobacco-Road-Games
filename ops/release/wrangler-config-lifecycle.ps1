@@ -45,9 +45,9 @@ function Resolve-ReleaseWranglerCli {
     }
   }
 
-  $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+  $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json -AsHashtable
   $package = Get-Content -LiteralPath $packagePath -Raw | ConvertFrom-Json
-  $expectedVersion = [string]$lock.packages.'node_modules/wrangler'.version
+  $expectedVersion = [string]$lock["packages"]["node_modules/wrangler"]["version"]
   $installedVersion = [string]$package.version
   if (-not $expectedVersion -or $installedVersion -ne $expectedVersion) {
     throw "Release artifact Wrangler version does not match package-lock.json."
