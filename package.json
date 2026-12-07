@@ -114,6 +114,6 @@
     "pdfjs-dist": "4.10.38"
   },
   "devDependencies": {
-    "wrangler": "4.156.2"
+    "wrangler": "4.171.1"
   }
 }
