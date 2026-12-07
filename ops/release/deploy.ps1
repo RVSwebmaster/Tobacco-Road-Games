@@ -246,8 +246,8 @@ foreach ($check in $checks) {
 
 $configPath = Join-Path $sourceRoot "wrangler.toml"
 Invoke-WithTemporaryWranglerConfig -ConfigPath $configPath -Download {
-  $downloadOutput = & npx wrangler pages download config $targetConfig.projectName --cwd $sourceRoot --force 2>&1
-  [pscustomobject]@{ Output = $downloadOutput; ExitCode = $LASTEXITCODE }
+  $downloadResult = Invoke-WranglerCaptured -Arguments @("pages", "download", "config", $targetConfig.projectName, "--cwd", $sourceRoot, "--force")
+  [pscustomobject]@{ Output = $downloadResult.Stdout; ExitCode = $downloadResult.ExitCode }
 } -Operation {
 param($downloadConfigResult)
 $downloadConfigResult.Output | ForEach-Object { Write-Host $_ }

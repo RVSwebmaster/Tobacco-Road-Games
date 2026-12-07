@@ -29,6 +29,10 @@ $artifactHash = Get-Hash $artifactPath
 $manifestHash = Get-Hash $manifestPath
 
 try {
+  $deployScript = Get-Content -LiteralPath (Join-Path $PSScriptRoot "..\ops\release\deploy.ps1") -Raw
+  Assert ($deployScript -match 'Invoke-WranglerCaptured\s+-Arguments\s+@\("pages", "download", "config"') "Wrangler config download bypassed the artifact-pinned CLI wrapper."
+  Assert ($deployScript -notmatch '(?im)^\s*\$downloadOutput\s*=\s*&\s*npx\s+wrangler') "Wrangler config download still resolves through ambient npx."
+
   $resolvedCli = Resolve-ReleaseWranglerCli -SourceRoot $sourceRoot
   Assert ($resolvedCli -eq (Join-Path $sourceRoot "node_modules\wrangler\bin\wrangler.js")) "Release wrapper did not resolve Wrangler from the immutable artifact source."
   Assert ($resolvedCli -ne $staleCli) "Release wrapper selected a stale workspace-level Wrangler installation."
