@@ -7,8 +7,15 @@ $configPath = Join-Path $sourceRoot "wrangler.toml"
 $artifactPath = Join-Path $sourceRoot "app\index.html"
 $manifestPath = Join-Path $testRoot "manifest.json"
 New-Item -ItemType Directory -Path (Split-Path -Parent $artifactPath) -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $sourceRoot "node_modules\wrangler\bin") -Force | Out-Null
 [System.IO.File]::WriteAllText($artifactPath, "immutable app artifact")
 [System.IO.File]::WriteAllText($manifestPath, "immutable release manifest")
+[System.IO.File]::WriteAllText((Join-Path $sourceRoot "package-lock.json"), '{"packages":{"node_modules/wrangler":{"version":"4.171.1"}}}')
+[System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\package.json"), '{"version":"4.171.1"}')
+[System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\bin\wrangler.js"), "pinned release Wrangler")
+$staleCli = Join-Path $testRoot "node_modules\wrangler\bin\wrangler.js"
+New-Item -ItemType Directory -Path (Split-Path -Parent $staleCli) -Force | Out-Null
+[System.IO.File]::WriteAllText($staleCli, "stale workspace Wrangler")
 
 function Get-Hash([string]$Path) {
   (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
@@ -22,6 +29,17 @@ $artifactHash = Get-Hash $artifactPath
 $manifestHash = Get-Hash $manifestPath
 
 try {
+  $resolvedCli = Resolve-ReleaseWranglerCli -SourceRoot $sourceRoot
+  Assert ($resolvedCli -eq (Join-Path $sourceRoot "node_modules\wrangler\bin\wrangler.js")) "Release wrapper did not resolve Wrangler from the immutable artifact source."
+  Assert ($resolvedCli -ne $staleCli) "Release wrapper selected a stale workspace-level Wrangler installation."
+
+  [System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\package.json"), '{"version":"4.171.0"}')
+  $versionMismatchRefused = $false
+  try { Resolve-ReleaseWranglerCli -SourceRoot $sourceRoot | Out-Null }
+  catch { $versionMismatchRefused = $_.Exception.Message -eq "Release artifact Wrangler version does not match package-lock.json." }
+  Assert $versionMismatchRefused "Release wrapper accepted a Wrangler version that differs from its lockfile."
+  [System.IO.File]::WriteAllText((Join-Path $sourceRoot "node_modules\wrangler\package.json"), '{"version":"4.171.1"}')
+
   $result = Invoke-WithTemporaryWranglerConfig -ConfigPath $configPath -Download {
     [System.IO.File]::WriteAllText($configPath, 'name = "test-preview"')
     [pscustomobject]@{ ExitCode = 0 }

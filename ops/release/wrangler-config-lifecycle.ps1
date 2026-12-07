@@ -32,3 +32,25 @@ function Invoke-WithTemporaryWranglerConfig {
     }
   }
 }
+
+function Resolve-ReleaseWranglerCli {
+  param([Parameter(Mandatory = $true)][string]$SourceRoot)
+
+  $cli = Join-Path $SourceRoot "node_modules\wrangler\bin\wrangler.js"
+  $lockPath = Join-Path $SourceRoot "package-lock.json"
+  $packagePath = Join-Path $SourceRoot "node_modules\wrangler\package.json"
+  foreach ($path in @($cli, $lockPath, $packagePath)) {
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+      throw "Release artifact is missing its pinned Wrangler installation: $path"
+    }
+  }
+
+  $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
+  $package = Get-Content -LiteralPath $packagePath -Raw | ConvertFrom-Json
+  $expectedVersion = [string]$lock.packages.'node_modules/wrangler'.version
+  $installedVersion = [string]$package.version
+  if (-not $expectedVersion -or $installedVersion -ne $expectedVersion) {
+    throw "Release artifact Wrangler version does not match package-lock.json."
+  }
+  return $cli
+}

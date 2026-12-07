@@ -43,8 +43,6 @@ function Get-WranglerJsonText {
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
 $pipeline = Join-Path $repoRoot "scripts\release-pipeline.mjs"
-$wranglerCli = Join-Path $repoRoot "node_modules\wrangler\bin\wrangler.js"
-if (-not (Test-Path -LiteralPath $wranglerCli)) { throw "Pinned local Wrangler CLI is unavailable: $wranglerCli" }
 $environmentMap = Get-Content -LiteralPath (Join-Path $repoRoot "ops\release\environments.json") -Raw | ConvertFrom-Json
 $targetConfig = $environmentMap.$Target
 $releaseRoot = [System.IO.Path]::GetFullPath((Join-Path $repoRoot ".wrangler\release-pipeline\$ReleaseId"))
@@ -58,6 +56,7 @@ if (-not $sourceRoot.StartsWith($expectedReleaseRoot, [System.StringComparison]:
     -not $pagesOutput.StartsWith($sourceRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
   throw "Release artifact path is outside the ignored release workspace."
 }
+$wranglerCli = Resolve-ReleaseWranglerCli -SourceRoot $sourceRoot
 
 function Get-MigrationSchemaState {
   param(
