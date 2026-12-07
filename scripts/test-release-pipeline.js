@@ -11,6 +11,34 @@ async function main() {
   const sha = "1b1a8a78e5cf24885b2ab24e3a30b7aacefb18a6";
   const manifestSha = "d".repeat(64);
 
+  const markerCalls = [];
+  const publicMarker = { commitSha: sha, releaseId: "release-under-test", sourceOutputSha256: manifestSha };
+  const fetchedMarker = await pipeline.fetchReleaseMarker(
+    "https://deployment.pages.dev",
+    "https://store.example",
+    async (url, options) => {
+      markerCalls.push({ url: String(url), options });
+      return {
+        ok: true,
+        headers: { get: (name) => name.toLowerCase() === "content-type" ? "application/json; charset=utf-8" : null },
+        json: async () => publicMarker
+      };
+    }
+  );
+  assert.deepEqual(fetchedMarker, publicMarker, "release marker should be read through the configured public origin");
+  assert.equal(markerCalls[0].url, "https://store.example/trg-release.json", "protected Pages deployment aliases must not be used for marker retrieval");
+  assert.equal(markerCalls[0].options.redirect, "error", "release marker checks must reject Access redirects");
+  const accessResponseMarker = await pipeline.fetchReleaseMarker(
+    "https://deployment.pages.dev",
+    "https://store.example",
+    async () => ({
+      ok: false,
+      headers: { get: () => "text/html; charset=UTF-8" },
+      json: async () => ({})
+    })
+  );
+  assert.equal(accessResponseMarker, null, "HTML/Access responses must never be treated as release-marker JSON");
+
   const stagingToml = `name = "tobacco-road-games-staging"
 [vars]
 MARKETPLACE_WRITE_POLICY = "disabled"

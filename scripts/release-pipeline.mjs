@@ -637,10 +637,10 @@ async function runApprovePreview(argv) {
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const list = readJson(deploymentFile);
   const deployment = findDeployment(list, deploymentId);
-  const marker = await fetchReleaseMarker(deployment?.Deployment);
+  const expected = readJson(ENVIRONMENT_FILE).preview;
+  const marker = await fetchReleaseMarker(deployment?.Deployment, expected.publicOrigin);
   const gate = validateDeploymentRecord({ target: "preview", manifest: result.manifest, deployment, publicMarker: marker });
   if (!gate.ok) throw new Error(gate.errors.join("\n"));
-  const expected = readJson(ENVIRONMENT_FILE).preview;
   const previewHostSuffix = new URL(expected.publicOrigin).hostname;
   if (!new URL(deployment.Deployment).hostname.endsWith(`.${previewHostSuffix}`)) {
     throw new Error("Preview deployment URL does not match the isolated Preview project.");
@@ -669,12 +669,13 @@ async function runRecordDeployment(argv) {
   const result = verifyArtifact(releaseId);
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const deployment = findDeployment(readJson(deploymentFile), deploymentId);
-  const marker = await fetchReleaseMarker(deployment?.Deployment);
+  const expected = readJson(ENVIRONMENT_FILE)[target];
+  const marker = await fetchReleaseMarker(deployment?.Deployment, expected?.publicOrigin);
   const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
   if (!gate.ok) throw new Error(gate.errors.join("\n"));
   const record = {
     target,
-    projectName: readJson(ENVIRONMENT_FILE)[target].projectName,
+    projectName: expected.projectName,
     deploymentId,
     deploymentUrl: deployment.Deployment,
     deploymentEnvironment: deployment.Environment,
@@ -814,17 +815,40 @@ async function runVerifyDeployment(argv) {
   const result = verifyArtifact(releaseId);
   if (!result.ok) throw new Error(result.errors.join("\n"));
   const deployment = findDeployment(readJson(deploymentFile), deploymentId);
-  const marker = await fetchReleaseMarker(deployment?.Deployment);
+  const expected = readJson(ENVIRONMENT_FILE)[target];
+  const marker = await fetchReleaseMarker(deployment?.Deployment, expected?.publicOrigin);
   const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
   console.log(JSON.stringify({ target, deploymentId, commitSha: result.manifest.commitSha, manifestSha256: result.manifest.manifestSha256, ok: gate.ok, errors: gate.errors }, null, 2));
   if (!gate.ok) process.exitCode = 1;
 }
 
-async function fetchReleaseMarker(deploymentUrl) {
-  if (!deploymentUrl) return null;
-  const response = await fetch(new URL("/trg-release.json", deploymentUrl), { cache: "no-store", redirect: "error" });
-  if (!response.ok) return null;
-  return response.json();
+export async function fetchReleaseMarker(deploymentUrl, publicOrigin, fetcher = fetch) {
+  if (!deploymentUrl || !publicOrigin) return null;
+  let markerUrl;
+  try {
+    const deployment = new URL(deploymentUrl);
+    const origin = new URL(publicOrigin);
+    if (deployment.protocol !== "https:" || origin.protocol !== "https:") return null;
+    markerUrl = new URL("/trg-release.json", origin);
+  } catch {
+    return null;
+  }
+  let response;
+  try {
+    response = await fetcher(markerUrl, {
+      cache: "no-store",
+      redirect: "error",
+      headers: { accept: "application/json" }
+    });
+  } catch {
+    return null;
+  }
+  if (!response.ok || !/^application\/json(?:\s*;|$)/i.test(response.headers.get("content-type") || "")) return null;
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
 }
 
 function findDeployment(list, id) {
