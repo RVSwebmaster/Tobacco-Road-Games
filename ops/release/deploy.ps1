@@ -311,6 +311,23 @@ if ($Target -eq "preview") {
 }
 
 if ($Target -eq "production") {
+  $completedRecordPath = Join-Path $repoRoot "ops\releases\records\$ReleaseId.json"
+  if (Test-Path -LiteralPath $completedRecordPath) {
+    try {
+      $completedRecord = Get-Content -LiteralPath $completedRecordPath -Raw | ConvertFrom-Json -ErrorAction Stop
+      $liveResponse = Invoke-WebRequest -Uri "$($targetConfig.publicOrigin.TrimEnd('/'))/trg-release.json" -Method Get -MaximumRedirection 0 -SkipHttpErrorCheck -TimeoutSec 20
+      if ([int]$liveResponse.StatusCode -eq 200 -and [string]$liveResponse.Headers["Content-Type"] -match '(?i)^application/json(?:\s*;|$)') {
+        $liveMarker = [string]$liveResponse.Content | ConvertFrom-Json -ErrorAction Stop
+        if (Test-CompletedProductionRelease -ReleaseId $ReleaseId -CommitSha $manifest.commitSha -ManifestSha256 $manifest.manifestSha256 -SourceOutputSha256 $manifest.sourceOutputSha256 -ReleaseRecord $completedRecord -LiveMarker $liveMarker -Deployments $deploymentList) {
+          Write-Host "The exact verified Production release is already live; no deployment or migration is needed."
+          return
+        }
+      }
+    } catch {
+      Write-Verbose "Existing Production release record did not prove the exact live artifact; continuing through the normal rollback safeguards."
+    }
+  }
+
   $previous = $matchingCurrent | Select-Object -First 1
   $markerUrl = "$($targetConfig.publicOrigin.TrimEnd('/'))/trg-release.json"
   $previousMarker = Get-VerifiedRollbackMarker -MarkerUrl $markerUrl -ExpectedCommitSha $manifest.lineage.mainSha -DeploymentSource $previous.Source -Fetch {

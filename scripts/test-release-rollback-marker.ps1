@@ -46,4 +46,62 @@ try {
 }
 Assert $invalidSourceRefused "A release marker that disagreed with Cloudflare's deployment source was not refused."
 
+# Reproducing a retry after the exact candidate has already gone live: the pinned
+# original baseline remains b515..., but both live deployment metadata and its
+# public marker now identify the approved eedf... candidate. The retry path may
+# no-op only when the complete prior release record, live marker, and deployment
+# record all agree; first-time rollback validation above remains strict.
+$candidateSha = "eedf9ea1bc3be47815f6115b7dd71d7c99181ea3"
+$candidateManifestSha = "f" * 64
+$candidateOutputSha = "a" * 64
+$releaseId = "404-home-regression"
+$completedRecord = [pscustomobject]@{
+  releaseId = $releaseId
+  releaseSha = $candidateSha
+  manifestSha256 = $candidateManifestSha
+  releaseManifest = [pscustomobject]@{ commitSha = $candidateSha; manifestSha256 = $candidateManifestSha }
+  production = [pscustomobject]@{
+    target = "production"
+    deploymentEnvironment = "Production"
+    branch = "main"
+    commitSha = $candidateSha
+    manifestSha256 = $candidateManifestSha
+    sourceOutputSha256 = $candidateOutputSha
+    deploymentId = "candidate-deployment"
+    deploymentUrl = "https://candidate-deployment.pages.dev"
+    verification = [pscustomobject]@{
+      passed = $true
+      commitSha = $candidateSha
+      manifestSha256 = $candidateManifestSha
+    }
+  }
+}
+$candidateMarker = [pscustomobject]@{
+  releaseId = $releaseId
+  commitSha = $candidateSha
+  sourceOutputSha256 = $candidateOutputSha
+}
+$candidateDeployment = [pscustomobject]@{
+  Id = "candidate-deployment"
+  Environment = "Production"
+  Branch = "main"
+  Source = "eedf9ea"
+  Deployment = "https://candidate-deployment.pages.dev"
+  Status = "1 hour ago"
+}
+Assert (Test-CompletedProductionRelease -ReleaseId $releaseId -CommitSha $candidateSha -ManifestSha256 $candidateManifestSha -SourceOutputSha256 $candidateOutputSha -ReleaseRecord $completedRecord -LiveMarker $candidateMarker -Deployments @($candidateDeployment)) "An exact completed release was not recognized for a safe retry no-op."
+
+$baselineMismatchStillRefused = $false
+try {
+  Get-VerifiedRollbackMarker -MarkerUrl "https://store.example/trg-release.json" -ExpectedCommitSha $expectedSha -DeploymentSource "eedf9ea" -Fetch { param($uri) [pscustomobject]@{ StatusCode = 200; ContentType = "application/json"; Content = $candidateMarker | ConvertTo-Json -Compress } }
+} catch {
+  $baselineMismatchStillRefused = $true
+}
+Assert $baselineMismatchStillRefused "A changed live Production source was accepted as the original rollback baseline."
+
+Assert (-not (Test-CompletedProductionRelease -ReleaseId $releaseId -CommitSha $candidateSha -ManifestSha256 $candidateManifestSha -SourceOutputSha256 $candidateOutputSha -ReleaseRecord $completedRecord -LiveMarker ([pscustomobject]@{ releaseId = $releaseId; commitSha = $expectedSha; sourceOutputSha256 = $candidateOutputSha }) -Deployments @($candidateDeployment))) "A completed-release resume accepted a marker with a different commit SHA."
+Assert (-not (Test-CompletedProductionRelease -ReleaseId $releaseId -CommitSha $candidateSha -ManifestSha256 $candidateManifestSha -SourceOutputSha256 $candidateOutputSha -ReleaseRecord $completedRecord -LiveMarker ([pscustomobject]@{ releaseId = $releaseId; commitSha = $candidateSha; sourceOutputSha256 = ("b" * 64) }) -Deployments @($candidateDeployment))) "A completed-release resume accepted a different static-output fingerprint."
+Assert (-not (Test-CompletedProductionRelease -ReleaseId $releaseId -CommitSha $candidateSha -ManifestSha256 $candidateManifestSha -SourceOutputSha256 $candidateOutputSha -ReleaseRecord $completedRecord -LiveMarker $candidateMarker -Deployments @([pscustomobject]@{ Id = "other-deployment"; Environment = "Production"; Branch = "main"; Source = "eedf9ea"; Deployment = "https://other-deployment.pages.dev"; Status = "1 hour ago" }))) "A completed-release resume accepted the wrong deployment ID."
+Assert (-not (Test-CompletedProductionRelease -ReleaseId $releaseId -CommitSha $candidateSha -ManifestSha256 $candidateManifestSha -SourceOutputSha256 $candidateOutputSha -ReleaseRecord $completedRecord -LiveMarker $candidateMarker -Deployments @([pscustomobject]@{ Id = "candidate-deployment"; Environment = "Production"; Branch = "main"; Source = "eedf9ea"; Deployment = "https://candidate-deployment.pages.dev"; Status = "Failure" }))) "A completed-release resume accepted a failed deployment."
+
 Write-Output "Release rollback marker tests passed."
