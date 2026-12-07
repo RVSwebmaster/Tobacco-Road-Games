@@ -9,6 +9,7 @@ param(
 $ErrorActionPreference = "Stop"
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot "wrangler-config-lifecycle.ps1")
+. (Join-Path $PSScriptRoot "rollback-marker.ps1")
 
 function Write-JsonNoBom {
   param(
@@ -245,13 +246,15 @@ if ($Target -eq "preview") {
 
 if ($Target -eq "production") {
   $previous = $matchingCurrent | Select-Object -First 1
-  try {
-    $previousMarker = Invoke-RestMethod -Uri "$($previous.Deployment.TrimEnd('/'))/trg-release.json" -Method Get -TimeoutSec 20
-  } catch {
-    throw "The selected production rollback deployment does not serve a readable release marker."
-  }
-  if (-not $previousMarker.commitSha -or -not $previous.Source.StartsWith([string]$previousMarker.commitSha.Substring(0, [Math]::Min(7, $previousMarker.commitSha.Length)), [System.StringComparison]::OrdinalIgnoreCase)) {
-    throw "The selected production rollback deployment marker does not match its Cloudflare source SHA."
+  $markerUrl = "$($targetConfig.publicOrigin.TrimEnd('/'))/trg-release.json"
+  $previousMarker = Get-VerifiedRollbackMarker -MarkerUrl $markerUrl -ExpectedCommitSha $manifest.lineage.mainSha -DeploymentSource $previous.Source -Fetch {
+    param($uri)
+    $response = Invoke-WebRequest -Uri $uri -Method Get -MaximumRedirection 0 -SkipHttpErrorCheck -TimeoutSec 20
+    [pscustomobject]@{
+      StatusCode = [int]$response.StatusCode
+      ContentType = [string]$response.Headers["Content-Type"]
+      Content = [string]$response.Content
+    }
   }
   $rollbackPath = Join-Path $releaseRoot "rollback-snapshot.json"
   $rollback = [ordered]@{
