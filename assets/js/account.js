@@ -119,8 +119,10 @@
     event.preventDefault();
     try {
       if (!window.PublicKeyCredential || !navigator.credentials?.create) throw new Error("This browser does not support device passkeys.");
+      const password = window.prompt("Confirm your account password before adding a device-bound passkey.");
+      if (password === null) return;
       const name = new FormData(event.currentTarget).get("name");
-      const { options, challengeId } = await passkeyRequest("registration-options");
+      const { options, challengeId } = await passkeyRequest("registration-options", { password });
       const credential = await navigator.credentials.create({ publicKey: decodeOptions(options) });
       if (!credential) throw new Error("Passkey registration was cancelled.");
       await passkeyRequest("register", { challengeId, name, credential: encodeCredential(credential) });

@@ -308,12 +308,16 @@ export function validateStagingChecks(checks, manifest) {
 
 export function validateMigrationReceipt(receipt, target, manifest) {
   const errors = [];
+  const targetMigrations = (manifest.migrations || []).filter((migration) =>
+    !Array.isArray(migration.targets) || migration.targets.includes(target)
+  );
+  if (!targetMigrations.length) return { ok: true, errors };
   if (!receipt) return { ok: false, errors: [`${target} migration verification receipt is missing.`] };
   if (receipt.target !== target) errors.push("Migration receipt target does not match the promotion target.");
   if (receipt.commitSha !== manifest.commitSha) errors.push("Migration receipt belongs to a different release SHA.");
   if (receipt.manifestSha256 !== manifest.manifestSha256) errors.push("Migration receipt belongs to a different release manifest.");
   if (receipt.verified !== true) errors.push("Migration receipt must record verified=true.");
-  for (const migration of manifest.migrations || []) {
+  for (const migration of targetMigrations) {
     const expectedDatabaseId = migration.databaseIds?.[target];
     const applied = receipt.migrations?.find((item) => item.id === migration.id);
     if (!expectedDatabaseId) errors.push(`Manifest has no ${target} database target for migration ${migration.id}.`);
@@ -496,6 +500,10 @@ function runBuild(argv) {
   const migrations = migrationIds.map((id) => {
     const entry = migrationLedger.migrations.find((item) => item.id === id);
     if (!entry) throw new Error(`Migration is missing from ops/release/migrations.json: ${id}`);
+    const targets = entry.targets || ["preview", "staging", "production"];
+    if (!Array.isArray(targets) || !targets.length || targets.some((target) => !["preview", "staging", "production"].includes(target)) || new Set(targets).size !== targets.length) {
+      throw new Error(`Migration has an invalid target scope: ${id}`);
+    }
     const candidate = path.join(sourceRoot, entry.file);
     if (!fs.existsSync(candidate) || !migrationSqlHashMatches(fs.readFileSync(candidate, "utf8"), entry.sha256)) throw new Error(`Migration file hash does not match the release ledger: ${id}`);
     const databaseIds = Object.fromEntries(["preview", "staging", "production"].map((target) => {
@@ -504,7 +512,7 @@ function runBuild(argv) {
       if (!databaseId) throw new Error(`Migration ${id} has no ${target} database binding ${entry.databaseBinding}.`);
       return [target, databaseId];
     }));
-    return { id: entry.id, file: entry.file, sha256: entry.sha256, databaseBinding: entry.databaseBinding, databaseIds, baseline: entry.baseline, preconditions: entry.preconditions, postconditions: entry.postconditions };
+    return { id: entry.id, file: entry.file, sha256: entry.sha256, databaseBinding: entry.databaseBinding, databaseIds, targets, baseline: entry.baseline, preconditions: entry.preconditions, postconditions: entry.postconditions };
   });
   const functionsSourceSha256 = hashJson(collectFiles(path.join(sourceRoot, "functions")));
   const policySha = git(["rev-parse", "HEAD"]);
@@ -616,7 +624,10 @@ function runCheckPromotion(argv) {
   if (target === "production" && staging?.manifestSha256 !== result.manifest.manifestSha256) {
     gate.errors.push("Staging attestation manifest does not match the candidate artifact.");
   }
-  if ((result.manifest.migrations || []).length) {
+  const targetMigrations = (result.manifest.migrations || []).filter((migration) =>
+    !Array.isArray(migration.targets) || migration.targets.includes(target)
+  );
+  if (targetMigrations.length) {
     const receipt = fs.existsSync(migrationPath) ? readJson(migrationPath) : null;
     if (receipt || !args.has("preflight")) {
       const migrationGate = validateMigrationReceipt(receipt, target, result.manifest);
@@ -757,8 +768,11 @@ function runFinalizeRecord(argv) {
   if (closeoutErrors.length) throw new Error(closeoutErrors.join("\n"));
   const migrationReceipts = {};
   for (const target of ["staging", "production"]) {
+    const targetMigrations = (verified.manifest.migrations || []).filter((migration) =>
+      !Array.isArray(migration.targets) || migration.targets.includes(target)
+    );
     const receiptPath = path.join(releaseRoot, `${target}-migrations.json`);
-    if ((verified.manifest.migrations || []).length) {
+    if (targetMigrations.length) {
       if (!fs.existsSync(receiptPath)) throw new Error(`${target} migration verification receipt is missing.`);
       const receipt = readJson(receiptPath);
       const result = validateMigrationReceipt(receipt, target, verified.manifest);

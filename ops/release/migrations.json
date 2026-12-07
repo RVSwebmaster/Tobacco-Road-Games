@@ -151,6 +151,44 @@
         "triggers": [],
         "marketplace_publisher_revenue_policiesColumns": ["publisher_id", "policy", "created_at"]
       }
+    },
+    {
+      "id": "creator-finance-schema-086",
+      "file": "ops/releases/creator-finance-schema-086/creator-finance-schema-086.sql",
+      "sha256": "ee8ce13ffa146b7388020a211c5f44fcb760354d69d39e67c13539160e013f75",
+      "baseline": "Staging D1 at numbered migration 073 and Production D1 at 072, both with the focused account-profile overlay already present; 074-079 remain deferred and their conflicting historical SQL is not replayed.",
+      "purpose": "Add only the missing order fee-policy snapshots, verified sale classifications, and Stripe order fee reconciliation tables required by the deployed Creator finance code.",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "targets": ["staging"],
+      "preconditions": {
+        "tables": ["orders", "order_items", "creator_sale_snapshots", "creator_commission_category_assignments", "marketplace_creators", "users"],
+        "effect": "Add eleven nullable/defaulted snapshot/classification columns, two empty constrained fee tables, and one allocation index. Preserve all order, sale, and account rows; existing sale classifications default to standard but remain explicitly unverified."
+      },
+      "postconditions": {
+        "tables": ["stripe_order_fee_allocations", "stripe_order_fee_reconciliations"],
+        "indexes": ["idx_stripe_order_fee_allocations_order"],
+        "triggers": [],
+        "columns": [
+          {"table": "order_items", "name": "creator_first_published_at_snapshot"},
+          {"table": "order_items", "name": "creator_fee_basis_points_snapshot"},
+          {"table": "order_items", "name": "creator_fixed_fee_cents_snapshot"},
+          {"table": "order_items", "name": "creator_reserve_days_snapshot"},
+          {"table": "order_items", "name": "creator_fee_policy_reason_snapshot"},
+          {"table": "order_items", "name": "creator_fee_policy_id_snapshot"},
+          {"table": "order_items", "name": "creator_fee_policy_effective_at_snapshot"},
+          {"table": "order_items", "name": "creator_commission_category_snapshot"},
+          {"table": "order_items", "name": "creator_commission_policy_version_snapshot"},
+          {"table": "creator_sale_snapshots", "name": "account_category"},
+          {"table": "creator_sale_snapshots", "name": "account_category_verified"}
+        ],
+        "stripe_order_fee_allocationsColumns": ["order_item_id", "order_id", "account_category", "item_amount_cents", "processing_fee_cents", "creator_absorbed_fee_cents", "trg_absorbed_fee_cents", "balance_transaction_id", "created_at"],
+        "stripe_order_fee_reconciliationsColumns": ["order_id", "payment_intent_id", "charge_id", "balance_transaction_id", "transaction_amount_cents", "currency", "total_fee_cents", "processing_fee_cents", "non_processing_fee_cents", "non_product_amount_cents", "non_product_processing_fee_cents", "tax_amount_cents", "other_non_product_amount_cents", "tax_processing_fee_cents", "other_non_product_processing_fee_cents", "status", "provider_event_id", "details_json", "created_at", "reconciled_at"]
+      }
     }
   ]
 }

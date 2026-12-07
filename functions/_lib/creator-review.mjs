@@ -67,6 +67,7 @@ export async function handleCreatorReviewRequest(request, env = {}, options = {}
 }
 
 export async function publishCreatorListing(database, bucket, input) {
+  const nowMs = Number.isFinite(input.nowMs) ? input.nowMs : Date.now();
   if (!bucket?.head) throw new CreatorReviewError("storage_unavailable", "Private Creator storage is unavailable.", 503);
   const listing = await database.prepare("SELECT * FROM creator_listings WHERE id=?").bind(input.listingId).first();
   if (!listing) throw new CreatorReviewError("listing_not_found", "Submitted listing not found.", 404);
@@ -81,7 +82,7 @@ export async function publishCreatorListing(database, bucket, input) {
   if (Number(listing.revision) !== input.expectedRevision) throw new CreatorReviewError("revision_conflict", "The listing changed after it was loaded.", 409, { revision: listing.revision });
   if (Number(listing.owner_review_hold) === 1) throw new CreatorReviewError("review_hold", "Clear the Owner Review Hold before publication.", 409);
   try {
-    await assertPublicationCapacity(database, listing, input.nowMs);
+    await assertPublicationCapacity(database, listing, nowMs);
     await assertCreatorPublicationReadiness(database, listing);
   } catch (cause) {
     throw new CreatorReviewError("creator_unavailable", cause.message, 409);
@@ -89,7 +90,7 @@ export async function publishCreatorListing(database, bucket, input) {
   const creator = await database.prepare("SELECT * FROM marketplace_creators WHERE id=?").bind(listing.creator_id).first();
   if (!creator || creator.marketplace_status !== "approved" || creator.registration_status !== "active" || creator.closure_state !== "active") throw new CreatorReviewError("creator_unavailable", "The Creator is not currently approved and active.", 409);
   const fileRows = await database.prepare("SELECT * FROM creator_listing_files WHERE listing_id=? AND validation_state<>'superseded' ORDER BY uploaded_at DESC").bind(listing.id).all();
-  const mapped = mapApprovedListingToPublishPayload(listing, creator, fileRows.results || [], { nowMs: input.nowMs, requireSubmitted: !direct, acceptableFileStates: direct ? ["uploaded", "validating", "accepted"] : ["accepted"] });
+  const mapped = mapApprovedListingToPublishPayload(listing, creator, fileRows.results || [], { nowMs, requireSubmitted: !direct, acceptableFileStates: direct ? ["uploaded", "validating", "accepted"] : ["accepted"] });
   if (!mapped.valid) throw new CreatorReviewError("publication_invalid", "Listing is not safe to publish.", 409, { validationErrors: mapped.errors });
   if (mapped.files.product.generated_cover_key) {
     await verifyGeneratedObject(bucket, mapped.files.product, "generated_cover_key", "generated-cover");
@@ -101,7 +102,7 @@ export async function publishCreatorListing(database, bucket, input) {
   }
   await verifyAcceptedObject(bucket, mapped.files.product, "product");
 
-  const publishedAt = new Date(input.nowMs).toISOString(), metadata = mapped.metadata;
+  const publishedAt = new Date(nowMs).toISOString(), metadata = mapped.metadata;
   const productInput = {
     id: metadata.id, slug: metadata.slug, creatorId: metadata.creatorId, creatorListingId: listing.id,
     publicationState: "published", listingVisibility: input.listingVisibility || "unlisted", title: metadata.title, subtitle: metadata.subtitle,
@@ -133,10 +134,10 @@ export async function publishCreatorListing(database, bucket, input) {
   const prepared = existing
     ? await prepareUpdateProduct(database, existing.id, Object.fromEntries(Object.entries(productInput).filter(([key]) => !["id", "slug", "creatorId"].includes(key))), {
         expectedRevision: Number(existing.revision),
-        nowMs: input.nowMs,
+        nowMs,
         creatorTransition: direct ? null : { listingId: listing.id, listingRevision: nextRevision },
       })
-    : prepareCreateProduct(database, productInput, { nowMs: input.nowMs });
+    : prepareCreateProduct(database, productInput, { nowMs });
   const productNextRevision = existing ? prepared.expectedNextRevision : 1;
   const guardedReviewAudit = !direct
     ? (existing ? database.prepare(`INSERT INTO creator_review_audit(listing_id,creator_id,actor_user_id,action,note,created_at)

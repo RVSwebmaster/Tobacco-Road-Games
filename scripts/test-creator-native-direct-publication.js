@@ -49,7 +49,8 @@ async function main() {
     assert.equal(response.status, 201);
     response = await creator.handleCreatorRequest(creatorRequest(CREATOR_B, `listings/${listingId}/publish`, { expectedRevision: 1, rightsConfirmed: true, representationConfirmed: true, licensesConfirmed: true }), env, options);
     assert.equal(response.status, 404);
-    response = await creator.handleCreatorRequest(creatorRequest(CREATOR_A, `listings/${listingId}/publish`, { expectedRevision: 1, rightsConfirmed: true, representationConfirmed: true, licensesConfirmed: true }), env, options);
+    // Production route options omit nowMs; publication must supply its own clock fallback.
+    response = await creator.handleCreatorRequest(creatorRequest(CREATOR_A, `listings/${listingId}/publish`, { expectedRevision: 1, rightsConfirmed: true, representationConfirmed: true, licensesConfirmed: true }), env, { database: db });
     assert.equal(response.status, 200, await response.text());
     const first = raw.prepare("SELECT * FROM marketplace_products WHERE creator_listing_id=?").get(listingId);
     assert.equal(first.publication_state, "published");
