@@ -15,15 +15,40 @@
         "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
       },
       "preconditions": {
-        "tables": ["users"],
+        "tables": [
+          "users"
+        ],
         "effect": "Add only empty passkey credential and challenge tables; preserve existing account and session data."
       },
       "postconditions": {
-        "tables": ["account_passkeys", "account_passkey_challenges"],
-        "indexes": ["idx_account_passkeys_user", "idx_account_passkey_challenges_expiry"],
+        "tables": [
+          "account_passkeys",
+          "account_passkey_challenges"
+        ],
+        "indexes": [
+          "idx_account_passkeys_user",
+          "idx_account_passkey_challenges_expiry"
+        ],
         "triggers": [],
-        "account_passkeysColumns": ["credential_id", "user_id", "public_key", "sign_count", "transports", "display_name", "created_at", "last_used_at"],
-        "account_passkey_challengesColumns": ["challenge_id", "user_id", "challenge", "purpose", "created_at", "expires_at", "used_at"]
+        "account_passkeysColumns": [
+          "credential_id",
+          "user_id",
+          "public_key",
+          "sign_count",
+          "transports",
+          "display_name",
+          "created_at",
+          "last_used_at"
+        ],
+        "account_passkey_challengesColumns": [
+          "challenge_id",
+          "user_id",
+          "challenge",
+          "purpose",
+          "created_at",
+          "expires_at",
+          "used_at"
+        ]
       }
     },
     {
@@ -35,14 +60,37 @@
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
         "numberedSchemaVersion": 72,
-        "tables": ["users", "marketplace_creators"],
+        "tables": [
+          "users",
+          "marketplace_creators"
+        ],
         "effect": "Create only the two new empty tables and one index; preserve all existing rows."
       },
       "postconditions": {
-        "tables": ["customer_registration_states", "creator_commission_category_assignments"],
-        "indexes": ["idx_creator_commission_assignments_current"],
-        "customer_registration_statesColumns": ["user_id", "state", "activated_at", "created_at", "updated_at"],
-        "creator_commission_category_assignmentsColumns": ["id", "creator_id", "category", "effective_at", "revoked_at", "assigned_by_user_id", "reason", "created_at"]
+        "tables": [
+          "customer_registration_states",
+          "creator_commission_category_assignments"
+        ],
+        "indexes": [
+          "idx_creator_commission_assignments_current"
+        ],
+        "customer_registration_statesColumns": [
+          "user_id",
+          "state",
+          "activated_at",
+          "created_at",
+          "updated_at"
+        ],
+        "creator_commission_category_assignmentsColumns": [
+          "id",
+          "creator_id",
+          "category",
+          "effective_at",
+          "revoked_at",
+          "assigned_by_user_id",
+          "reason",
+          "created_at"
+        ]
       },
       "historicalVerification": {
         "staging": {
@@ -66,14 +114,39 @@
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
         "numberedSchemaVersion": 72,
-        "tables": ["users", "marketplace_creators", "marketplace_products", "creator_identity_ownership", "creator_commission_category_assignments", "creator_preferred_terms", "preferred_billing_commitments", "preferred_billing_installments", "preferred_service_charges", "marketplace_service_purchases"],
+        "tables": [
+          "users",
+          "marketplace_creators",
+          "marketplace_products",
+          "creator_identity_ownership",
+          "creator_commission_category_assignments",
+          "creator_preferred_terms",
+          "preferred_billing_commitments",
+          "preferred_billing_installments",
+          "preferred_service_charges",
+          "marketplace_service_purchases"
+        ],
         "effect": "Create one empty shelf-assignment table, one index, and three insert/update guards; do not update or delete any existing row. Shelf capacity mirrors existing standard (6), Founding-25 (12), Preferred (12), Owner (14), and Admin policies."
       },
       "postconditions": {
-        "tables": ["creator_profile_shelf_selections"],
-        "indexes": ["idx_creator_profile_shelf_creator_position"],
-        "triggers": ["creator_profile_shelf_owner_insert", "creator_profile_shelf_capacity_insert", "creator_profile_shelf_identity_immutable"],
-        "creator_profile_shelf_selectionsColumns": ["creator_id", "product_id", "position", "selected_at", "updated_at"]
+        "tables": [
+          "creator_profile_shelf_selections"
+        ],
+        "indexes": [
+          "idx_creator_profile_shelf_creator_position"
+        ],
+        "triggers": [
+          "creator_profile_shelf_owner_insert",
+          "creator_profile_shelf_capacity_insert",
+          "creator_profile_shelf_identity_immutable"
+        ],
+        "creator_profile_shelf_selectionsColumns": [
+          "creator_id",
+          "product_id",
+          "position",
+          "selected_at",
+          "updated_at"
+        ]
       }
     },
     {
@@ -85,14 +158,33 @@
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
         "numberedSchemaVersion": 72,
-        "tables": ["users", "marketplace_creators", "creator_memberships", "creator_identity_ownership", "marketplace_products", "creator_profile_shelf_selections", "order_items", "download_entitlements", "creator_sale_snapshots"],
+        "tables": [
+          "users",
+          "marketplace_creators",
+          "creator_memberships",
+          "creator_identity_ownership",
+          "marketplace_products",
+          "creator_profile_shelf_selections",
+          "order_items",
+          "download_entitlements",
+          "creator_sale_snapshots"
+        ],
         "effect": "Reassign only the two exact unlisted, zero-priced, preview-only test rows if both ownership records and all eligibility guards match; preserve their IDs, slugs, titles, subtitles, cover keys, availability, and delivery state. Do not alter purchases, deliveries, shelf selections, customer-visible listings, or account permissions. Record each transfer, then restore the existing immutable product identity trigger."
       },
       "postconditions": {
-        "tables": ["creator_test_product_identity_transfers"],
+        "tables": [
+          "creator_test_product_identity_transfers"
+        ],
         "indexes": [],
         "triggers": [],
-        "creator_test_product_identity_transfersColumns": ["migration_id", "product_id", "original_creator_id", "target_creator_id", "transferred_at", "reason"]
+        "creator_test_product_identity_transfersColumns": [
+          "migration_id",
+          "product_id",
+          "original_creator_id",
+          "target_creator_id",
+          "transferred_at",
+          "reason"
+        ]
       }
     },
     {
@@ -103,53 +195,105 @@
       "purpose": "Add isolated Stripe Customer references and Customer Portal configuration IDs for optional Customer payment-method management, without sharing Creator billing references or storing card data.",
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
-        "tables": ["users", "user_account_profiles"],
+        "tables": [
+          "users",
+          "user_account_profiles"
+        ],
         "effect": "Create only two empty, constrained mapping tables; preserve all existing Customer, Creator, payment, and order rows."
       },
       "postconditions": {
-        "tables": ["customer_stripe_accounts", "customer_payment_portal_configurations"],
+        "tables": [
+          "customer_stripe_accounts",
+          "customer_payment_portal_configurations"
+        ],
         "indexes": [],
         "triggers": [],
-        "customer_stripe_accountsColumns": ["user_id", "stripe_customer_reference", "created_at", "updated_at"],
-        "customer_payment_portal_configurationsColumns": ["stripe_mode", "configuration_reference", "created_at", "updated_at"]
+        "customer_stripe_accountsColumns": [
+          "user_id",
+          "stripe_customer_reference",
+          "created_at",
+          "updated_at"
+        ],
+        "customer_payment_portal_configurationsColumns": [
+          "stripe_mode",
+          "configuration_reference",
+          "created_at",
+          "updated_at"
+        ]
       }
     },
     {
       "id": "creator-plateboard-advertising-083",
       "file": "ops/releases/creator-plateboard-advertising-083/creator-plateboard-advertising-083.sql",
       "sha256": "adf8fa47a3483a6ffaa757a062f29f139f10f6d61e279caf04583ef476572c7e",
-      "baseline": "Production D1 remains at numbered migration 072 with focused overlay migrations 081 and 082 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlay migrations 081 and 082 applied; deferred numbered migrations 073\u2013079 remain unapplied.",
       "purpose": "Add isolated Creator-supplied complete-artwork plateboard advertisements with private draft/review storage states and an approval-only public feed.",
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
         "numberedSchemaVersion": 72,
-        "tables": ["marketplace_creators", "advertising_audit"],
+        "tables": [
+          "marketplace_creators",
+          "advertising_audit"
+        ],
         "effect": "Create one empty focused ad table and its owner, schedule, and one-open-submission indexes; preserve all existing ads, rotations, purchases, and member data."
       },
       "postconditions": {
-        "tables": ["creator_plateboard_ads"],
-        "indexes": ["idx_creator_plateboard_ads_owner", "idx_creator_plateboard_ads_schedule", "idx_creator_plateboard_ads_one_open_submission"],
+        "tables": [
+          "creator_plateboard_ads"
+        ],
+        "indexes": [
+          "idx_creator_plateboard_ads_owner",
+          "idx_creator_plateboard_ads_schedule",
+          "idx_creator_plateboard_ads_one_open_submission"
+        ],
         "triggers": [],
-        "creator_plateboard_adsColumns": ["id", "creator_id", "replaces_ad_id", "alt_text", "original_filename", "normalized_filename", "content_type", "width", "height", "size_bytes", "staging_key", "public_object_key", "state", "created_at", "updated_at", "submitted_at", "validated_at", "removed_at"]
+        "creator_plateboard_adsColumns": [
+          "id",
+          "creator_id",
+          "replaces_ad_id",
+          "alt_text",
+          "original_filename",
+          "normalized_filename",
+          "content_type",
+          "width",
+          "height",
+          "size_bytes",
+          "staging_key",
+          "public_object_key",
+          "state",
+          "created_at",
+          "updated_at",
+          "submitted_at",
+          "validated_at",
+          "removed_at"
+        ]
       }
     },
     {
       "id": "trg-house-publisher-084",
       "file": "ops/releases/trg-house-publisher-084/trg-house-publisher-084.sql",
       "sha256": "30ad77fb3db4347a10c2665d3cf73c6d05b56abaab24cc476c15be0abbfab989",
-      "baseline": "Production D1 remains at numbered migration 072 with focused overlays 081, 082, and 083 applied; deferred numbered migrations 073–079 remain unapplied.",
+      "baseline": "Production D1 remains at numbered migration 072 with focused overlays 081, 082, and 083 applied; deferred numbered migrations 073\u2013079 remain unapplied.",
       "purpose": "Create the permanent Tobacco Road Games publisher in the existing catalog and assign house revenue policy with no Creator payout liability.",
       "databaseBinding": "TRG_ORDERS",
       "preconditions": {
         "numberedSchemaVersion": 72,
-        "tables": ["marketplace_creators"],
+        "tables": [
+          "marketplace_creators"
+        ],
         "effect": "Create one empty publisher revenue-policy extension table, seed the permanent Tobacco Road Games publisher row and its 100% house-revenue policy, and preserve all existing publisher and product rows."
       },
       "postconditions": {
-        "tables": ["marketplace_publisher_revenue_policies"],
+        "tables": [
+          "marketplace_publisher_revenue_policies"
+        ],
         "indexes": [],
         "triggers": [],
-        "marketplace_publisher_revenue_policiesColumns": ["publisher_id", "policy", "created_at"]
+        "marketplace_publisher_revenue_policiesColumns": [
+          "publisher_id",
+          "policy",
+          "created_at"
+        ]
       }
     },
     {
@@ -164,30 +308,137 @@
         "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
         "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
       },
-      "targets": ["staging", "production"],
+      "targets": [
+        "staging",
+        "production"
+      ],
       "preconditions": {
-        "tables": ["orders", "order_items", "creator_sale_snapshots", "creator_commission_category_assignments", "marketplace_creators", "users"],
+        "tables": [
+          "orders",
+          "order_items",
+          "creator_sale_snapshots",
+          "creator_commission_category_assignments",
+          "marketplace_creators",
+          "users"
+        ],
         "effect": "Add eleven nullable/defaulted snapshot/classification columns, two empty constrained fee tables, and one allocation index. Preserve all order, sale, and account rows; existing sale classifications default to standard but remain explicitly unverified."
       },
       "postconditions": {
-        "tables": ["stripe_order_fee_allocations", "stripe_order_fee_reconciliations"],
-        "indexes": ["idx_stripe_order_fee_allocations_order"],
+        "tables": [
+          "stripe_order_fee_allocations",
+          "stripe_order_fee_reconciliations"
+        ],
+        "indexes": [
+          "idx_stripe_order_fee_allocations_order"
+        ],
         "triggers": [],
         "columns": [
-          {"table": "order_items", "name": "creator_first_published_at_snapshot"},
-          {"table": "order_items", "name": "creator_fee_basis_points_snapshot"},
-          {"table": "order_items", "name": "creator_fixed_fee_cents_snapshot"},
-          {"table": "order_items", "name": "creator_reserve_days_snapshot"},
-          {"table": "order_items", "name": "creator_fee_policy_reason_snapshot"},
-          {"table": "order_items", "name": "creator_fee_policy_id_snapshot"},
-          {"table": "order_items", "name": "creator_fee_policy_effective_at_snapshot"},
-          {"table": "order_items", "name": "creator_commission_category_snapshot"},
-          {"table": "order_items", "name": "creator_commission_policy_version_snapshot"},
-          {"table": "creator_sale_snapshots", "name": "account_category"},
-          {"table": "creator_sale_snapshots", "name": "account_category_verified"}
+          {
+            "table": "order_items",
+            "name": "creator_first_published_at_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_fee_basis_points_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_fixed_fee_cents_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_reserve_days_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_fee_policy_reason_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_fee_policy_id_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_fee_policy_effective_at_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_commission_category_snapshot"
+          },
+          {
+            "table": "order_items",
+            "name": "creator_commission_policy_version_snapshot"
+          },
+          {
+            "table": "creator_sale_snapshots",
+            "name": "account_category"
+          },
+          {
+            "table": "creator_sale_snapshots",
+            "name": "account_category_verified"
+          }
         ],
-        "stripe_order_fee_allocationsColumns": ["order_item_id", "order_id", "account_category", "item_amount_cents", "processing_fee_cents", "creator_absorbed_fee_cents", "trg_absorbed_fee_cents", "balance_transaction_id", "created_at"],
-        "stripe_order_fee_reconciliationsColumns": ["order_id", "payment_intent_id", "charge_id", "balance_transaction_id", "transaction_amount_cents", "currency", "total_fee_cents", "processing_fee_cents", "non_processing_fee_cents", "non_product_amount_cents", "non_product_processing_fee_cents", "tax_amount_cents", "other_non_product_amount_cents", "tax_processing_fee_cents", "other_non_product_processing_fee_cents", "status", "provider_event_id", "details_json", "created_at", "reconciled_at"]
+        "stripe_order_fee_allocationsColumns": [
+          "order_item_id",
+          "order_id",
+          "account_category",
+          "item_amount_cents",
+          "processing_fee_cents",
+          "creator_absorbed_fee_cents",
+          "trg_absorbed_fee_cents",
+          "balance_transaction_id",
+          "created_at"
+        ],
+        "stripe_order_fee_reconciliationsColumns": [
+          "order_id",
+          "payment_intent_id",
+          "charge_id",
+          "balance_transaction_id",
+          "transaction_amount_cents",
+          "currency",
+          "total_fee_cents",
+          "processing_fee_cents",
+          "non_processing_fee_cents",
+          "non_product_amount_cents",
+          "non_product_processing_fee_cents",
+          "tax_amount_cents",
+          "other_non_product_amount_cents",
+          "tax_processing_fee_cents",
+          "other_non_product_processing_fee_cents",
+          "status",
+          "provider_event_id",
+          "details_json",
+          "created_at",
+          "reconciled_at"
+        ]
+      }
+    },
+    {
+      "id": "cloudflare-email-outbox-087",
+      "file": "migrations/087_cloudflare_email_outbox.sql",
+      "sha256": "8cd42a702b8b87657f9df78c9348253c5c90ab1d653f823b56430c400219b7dd",
+      "baseline": "Existing email outbox and webhook history; Creator finance migration 086 is separate.",
+      "purpose": "Expand the email outbox provider constraint for Cloudflare while preserving historical records.",
+      "databaseBinding": "TRG_ORDERS",
+      "databaseIds": {
+        "preview": "2fff6e72-4e41-47e7-b497-992dadcab3d6",
+        "staging": "d92594e8-a45c-4f84-8f48-7c3aeba17f29",
+        "production": "7e2cd675-a6f1-4fac-bbc9-03485a806c26"
+      },
+      "preconditions": {
+        "tables": [
+          "email_outbox",
+          "email_webhook_events",
+          "order_access_credentials"
+        ],
+        "effect": "Copy and restore the existing outbox and webhook rows with their IDs and references; add Cloudflare as an allowed provider."
+      },
+      "postconditions": {
+        "tables": [],
+        "indexes": [
+          "idx_email_outbox_cloudflare_pending"
+        ],
+        "triggers": []
       }
     }
   ]

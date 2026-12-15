@@ -5,12 +5,11 @@ const { DatabaseSync } = require("node:sqlite");
 const { pathToFileURL } = require("node:url");
 
 const ROOT = path.resolve(__dirname, "..");
-const MIGRATIONS = ["001_direct_storefront.sql", "003_checkout_attempt_idempotency.sql", "004_verified_stripe_webhooks.sql", "005_secure_download_entitlements.sql", "006_customer_delivery_owner_controls.sql", "007_shared_accounts.sql", "016_order_account_ownership.sql"]
+const MIGRATIONS = ["001_direct_storefront.sql", "003_checkout_attempt_idempotency.sql", "004_verified_stripe_webhooks.sql", "005_secure_download_entitlements.sql", "006_customer_delivery_owner_controls.sql", "087_cloudflare_email_outbox.sql", "007_shared_accounts.sql", "016_order_account_ownership.sql"]
   .map((name) => path.join(ROOT, "migrations", name));
 const NOW = Date.parse("2026-07-14T20:00:00.000Z");
 const ACCESS_SECRET = "order-access-signing-secret-at-least-thirty-two-bytes";
 const DOWNLOAD_SECRET = "download-signing-secret-at-least-thirty-two-bytes";
-const RESEND_SECRET = `whsec_${Buffer.from("resend-webhook-test-key-material").toString("base64")}`;
 const FIXTURE_PRODUCT = Object.freeze({
   contentType: "application/pdf",
   customerFilename: "Customer Delivery Fixture.pdf",
@@ -30,32 +29,74 @@ async function main() {
     fulfillment: await load("functions/_lib/order-fulfillment.mjs"),
     orders: await load("functions/_lib/orders-d1.mjs"),
     ownerOrders: await load("functions/_lib/owner-orders.mjs"),
-    resendWebhook: await load("functions/_lib/resend-webhook.mjs"),
     stripeWebhook: await load("functions/_lib/stripe-webhook.mjs")
   };
   testMigration();
-  await testOutboxAndProviderIdempotency(modules);
-  await testVerifiedResendWebhooks(modules);
+  await testOutboxAndProviderRetries(modules);
+  await testLegacyStationeryOutbox(modules);
   await testOrderAccessAndDownloads(modules);
   await testOwnerControlsAndAudit(modules);
   await testDuplicateStripeDelivery(modules);
   console.log("Customer delivery, recovery, and owner control tests passed.");
 }
 
+async function testLegacyStationeryOutbox(modules) {
+  const { createHash } = require("node:crypto");
+  for (const originalReference of [false, true]) {
+    const fixture = await paidReadyFixture(modules);
+    const env = deliveryEnv(fixture.d1);
+    const prepared = await modules.delivery.ensureOrderDeliveryMessage(fixture.d1, env, fixture.order.id, { nowMs: NOW });
+    const legacy = modules.delivery.buildOrderEmail({
+      accessToken: new URL(prepared.message.accessUrl).searchParams.get("credential"),
+      items: await modules.orders.getOrderItems(fixture.d1, fixture.order.id),
+      order: prepared.order, origin: env.PUBLIC_SITE_ORIGIN, supportEmail: env.EMAIL_REPLY_TO,
+      stationery: false, originalReference
+    });
+    const hash = createHash("sha256").update(JSON.stringify({
+      html: legacy.html, subject: legacy.subject, tags: legacy.tags, text: legacy.text, to: legacy.to
+    })).digest("hex");
+    await fixture.d1.prepare("UPDATE email_outbox SET payload_hash=? WHERE id=?").bind(hash, prepared.outbox.id).run();
+    let sent;
+    const result = await modules.delivery.dispatchOrderEmail(fixture.d1, env, prepared.outbox.id, {
+      nowMs: NOW,
+      fetchImpl: async (_url, init) => { sent = JSON.parse(init.body); return Response.json({ success: true, result: { message_id: "legacy_email", queued: ["buyer@example.com"] } }); }
+    });
+    assert.equal(result.outbox.status, "accepted");
+    assert.equal(sent.html, legacy.html);
+    assert.equal(sent.subject, legacy.subject);
+  }
+}
+
 function testMigration() {
   const { raw } = createDatabase();
+  // Upgrade populated historical records without losing IDs or webhook references.
+  const legacy = new DatabaseSync(":memory:");
+  legacy.exec("PRAGMA foreign_keys=ON; CREATE TABLE orders(id INTEGER PRIMARY KEY);");
+  legacy.exec(fs.readFileSync(path.join(ROOT, "migrations", "006_customer_delivery_owner_controls.sql"), "utf8"));
+  legacy.exec(`INSERT INTO orders(id) VALUES(1);
+    INSERT INTO order_access_credentials(id,order_id,generation,token_nonce,token_hash,created_at)
+    VALUES(1,1,1,printf('%032d',1),printf('%064d',1),'now');
+    INSERT INTO email_outbox(id,order_id,order_access_credential_id,purpose,message_number,message_key,payload_hash,provider_idempotency_key,created_at,updated_at)
+    VALUES(1,1,1,'delivery',1,'key',printf('%064d',1),'key','now','now');
+    INSERT INTO email_webhook_events(id,provider_event_id,event_type,email_outbox_id,received_at)
+    VALUES(1,'event','email.delivered',1,'now');`);
+  legacy.exec(fs.readFileSync(path.join(ROOT, "migrations", "087_cloudflare_email_outbox.sql"), "utf8"));
+  assert.equal(legacy.prepare("SELECT provider FROM email_outbox WHERE id=1").get().provider, "resend");
+  assert.equal(legacy.prepare("SELECT email_outbox_id FROM email_webhook_events WHERE id=1").get().email_outbox_id, 1);
+  assert.deepEqual(legacy.prepare("PRAGMA foreign_key_check").all(), []);
+  legacy.close();
   const tables = raw.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name);
   for (const table of ["order_access_credentials", "email_outbox", "email_webhook_events", "owner_order_audit"]) {
     assert.ok(tables.includes(table), `${table} must exist.`);
   }
 }
 
-async function testOutboxAndProviderIdempotency(modules) {
+async function testOutboxAndProviderRetries(modules) {
   const fixture = await paidReadyFixture(modules);
   const calls = [];
   const fetchImpl = async (url, init) => {
-    calls.push({ body: init.body, idempotencyKey: init.headers["idempotency-key"], url });
-    return json({ id: "email_provider_one" }, 200);
+    calls.push({ body: init.body, url });
+    return accepted("email_provider_one");
   };
   const env = deliveryEnv(fixture.d1);
   let result = await modules.delivery.deliverPaidOrderEmail(fixture.d1, env, fixture.order.id, { fetchImpl, nowMs: NOW });
@@ -68,24 +109,29 @@ async function testOutboxAndProviderIdempotency(modules) {
   assert.match(access.token_hash, /^[a-f0-9]{64}$/);
   assert.equal(Object.values(access).some((value) => String(value).startsWith("oa1.")), false, "The raw order-access credential must not be stored.");
   const payload = JSON.parse(calls[0].body);
-  assert.equal(payload.from, "Tobacco Road Games <orders@tobaccoroadgames.com>");
+  assert.deepEqual(payload.from, { name: "Tobacco Road Games", address: "orders@tobaccoroadgames.com" });
   assert.equal(payload.reply_to, "support@example.com");
-  assert.match(payload.text, /TRG-DELIVERY-/);
+  assert.match(payload.text, /DELIVERY-/);
+  for (const copy of [payload.subject, payload.text, payload.html]) {
+    assert.doesNotMatch(copy, /\bTRG\b/i, "Customer correspondence must spell out Tobacco Road Games.");
+  }
   assert.match(payload.text, /Customer Delivery Fixture/);
   assert.match(payload.text, /\$4\.00/);
   assert.match(payload.html, /Access your downloads/);
-  assert.doesNotMatch(payload.html, /<img|tracking|marketing/i);
+  assert.match(payload.html, /assets\/email\/tobacco-road-games-logo\.png/);
+  assert.doesNotMatch(payload.html, /tracking|marketing/i);
+  assert.equal((payload.html.match(/<img\b/gi) || []).length, 1);
 
   const retryFixture = await paidReadyFixture(modules);
   const retryCalls = [];
   let failFirst = true;
   const retryFetch = async (url, init) => {
-    retryCalls.push({ body: init.body, key: init.headers["idempotency-key"] });
+    retryCalls.push({ body: init.body });
     if (failFirst) {
       failFirst = false;
-      return json({ name: "internal_server_error" }, 500);
+      return json({ success: false }, 429);
     }
-    return json({ id: "email_provider_retry_same_message" }, 200);
+    return accepted("email_provider_retry_same_message");
   };
   result = await modules.delivery.deliverPaidOrderEmail(retryFixture.d1, deliveryEnv(retryFixture.d1), retryFixture.order.id, { fetchImpl: retryFetch, nowMs: NOW });
   assert.equal(result.retryable, true);
@@ -93,7 +139,6 @@ async function testOutboxAndProviderIdempotency(modules) {
   result = await modules.delivery.deliverPaidOrderEmail(retryFixture.d1, deliveryEnv(retryFixture.d1), retryFixture.order.id, { fetchImpl: retryFetch, nowMs: NOW + 1000 });
   assert.equal(result.outbox.status, "accepted");
   assert.equal(retryCalls.length, 2);
-  assert.equal(retryCalls[0].key, retryCalls[1].key, "Retries must reuse the provider idempotency key.");
   assert.equal(retryCalls[0].body, retryCalls[1].body, "Retries must reuse the exact provider payload.");
   assert.equal(await count(retryFixture.d1, "email_outbox"), 1);
 
@@ -101,44 +146,24 @@ async function testOutboxAndProviderIdempotency(modules) {
   let expiredCalls = 0;
   const indeterminateFetch = async () => { expiredCalls += 1; throw new Error("connection lost"); };
   result = await modules.delivery.deliverPaidOrderEmail(expiredFixture.d1, deliveryEnv(expiredFixture.d1), expiredFixture.order.id, { fetchImpl: indeterminateFetch, nowMs: NOW });
-  assert.equal(result.retryable, true);
+  assert.equal(result.retryable, false);
   result = await modules.delivery.deliverPaidOrderEmail(expiredFixture.d1, deliveryEnv(expiredFixture.d1), expiredFixture.order.id, { fetchImpl: indeterminateFetch, nowMs: NOW + 23 * 60 * 60 * 1000 });
   assert.equal(result.outbox.status, "failed");
-  assert.equal(result.errorCode, "provider_idempotency_window_expired");
-  assert.equal(expiredCalls, 1, "Automatic retry must stop before the provider idempotency window expires.");
-}
+  assert.equal(expiredCalls, 1, "An uncertain send must never be automatically repeated.");
 
-async function testVerifiedResendWebhooks(modules) {
-  const fixture = await paidReadyFixture(modules);
-  await modules.delivery.deliverPaidOrderEmail(fixture.d1, deliveryEnv(fixture.d1), fixture.order.id, {
-    fetchImpl: async () => json({ id: "email_for_webhook" }, 200), nowMs: NOW
-  });
-  const delivered = resendEvent("email.delivered", "email_for_webhook");
-  let response = await sendResendWebhook(modules.resendWebhook, fixture.d1, delivered, { badSignature: true });
-  assert.equal(response.status, 400);
-  assert.equal(await count(fixture.d1, "email_webhook_events"), 0, "Unverified Resend payloads must not be recorded.");
-  response = await sendResendWebhook(modules.resendWebhook, fixture.d1, delivered);
-  assert.equal(response.status, 200);
-  response = await sendResendWebhook(modules.resendWebhook, fixture.d1, delivered);
-  assert.equal(response.status, 200, "Duplicate verified webhooks must be accepted as no-ops.");
-  assert.equal(await count(fixture.d1, "email_webhook_events"), 1);
-  assert.equal((await fixture.d1.prepare("SELECT status FROM email_outbox").first()).status, "delivered");
-  const sentAfterDelivered = resendEvent("email.sent", "email_for_webhook");
-  response = await sendResendWebhook(modules.resendWebhook, fixture.d1, sentAfterDelivered);
-  assert.equal(response.status, 200);
-  assert.equal((await fixture.d1.prepare("SELECT status FROM email_outbox").first()).status, "delivered", "Out-of-order sent events must not regress a delivered message.");
-  assert.equal((await fixture.d1.prepare("SELECT email_status FROM orders").first()).email_status, "sent");
+  const concurrent = await paidReadyFixture(modules);
+  const prepared = await modules.delivery.ensureOrderDeliveryMessage(concurrent.d1, deliveryEnv(concurrent.d1), concurrent.order.id, { nowMs: NOW });
+  let submissions = 0;
+  const options = { nowMs: NOW, fetchImpl: async () => { submissions++; return accepted("concurrent"); } };
+  await Promise.all([1, 2].map(() => modules.delivery.dispatchOrderEmail(concurrent.d1, deliveryEnv(concurrent.d1), prepared.outbox.id, options)));
+  assert.equal(submissions, 1, "Concurrent dispatches must claim the outbox only once.");
 
-  for (const [eventType, expectedStatus] of [["email.delivery_delayed", "delayed"], ["email.failed", "failed"], ["email.bounced", "bounced"], ["email.suppressed", "suppressed"]]) {
-    const stateFixture = await paidReadyFixture(modules);
-    const providerId = `email_${expectedStatus}`;
-    await modules.delivery.deliverPaidOrderEmail(stateFixture.d1, deliveryEnv(stateFixture.d1), stateFixture.order.id, {
-      fetchImpl: async () => json({ id: providerId }, 200), nowMs: NOW
-    });
-    response = await sendResendWebhook(modules.resendWebhook, stateFixture.d1, resendEvent(eventType, providerId));
-    assert.equal(response.status, 200);
-    assert.equal((await stateFixture.d1.prepare("SELECT status FROM email_outbox").first()).status, expectedStatus);
-  }
+  const legacy = await paidReadyFixture(modules);
+  const old = await modules.delivery.ensureOrderDeliveryMessage(legacy.d1, deliveryEnv(legacy.d1), legacy.order.id, { nowMs: NOW });
+  await legacy.d1.prepare("UPDATE email_outbox SET provider='resend' WHERE id=?").bind(old.outbox.id).run();
+  const refused = await modules.delivery.dispatchOrderEmail(legacy.d1, deliveryEnv(legacy.d1), old.outbox.id, options);
+  assert.equal(refused.errorCode, "legacy_provider_requires_review");
+  assert.equal(submissions, 1, "Legacy messages must not be silently sent through Cloudflare.");
 }
 
 async function testOrderAccessAndDownloads(modules) {
@@ -176,7 +201,7 @@ async function testOwnerControlsAndAudit(modules) {
   const fixture = await paidReadyFixture(modules);
   const env = { ...deliveryEnv(fixture.d1), DOWNLOAD_SIGNING_SECRET: DOWNLOAD_SECRET, TRG_PRODUCTS: bucket() };
   const ownerOptions = { deliveryProducts: DELIVERY_PRODUCTS, nowMs: NOW };
-  await modules.delivery.deliverPaidOrderEmail(fixture.d1, env, fixture.order.id, { fetchImpl: async () => json({ id: "owner_initial" }, 200), nowMs: NOW });
+  await modules.delivery.deliverPaidOrderEmail(fixture.d1, env, fixture.order.id, { fetchImpl: async () => accepted("owner_initial"), nowMs: NOW });
   let response = await modules.ownerOrders.handleOwnerOrdersRequest(new Request(`https://staging.example/owner/api/orders?query=${fixture.order.public_id}`), env, ownerOptions);
   assert.equal(response.status, 200);
   let body = await response.json();
@@ -184,7 +209,7 @@ async function testOwnerControlsAndAudit(modules) {
   assert.equal(body.orders[0].paymentStatus, "paid");
   assert.equal(body.orders[0].entitlements.length, 1);
 
-  const ownerFetch = async () => json({ id: "owner_intentional_resend" }, 200);
+  const ownerFetch = async () => accepted("owner_intentional_resend");
   response = await ownerMutation(modules.ownerOrders, env, fixture.order.public_id, "resend_delivery", { ...ownerOptions, fetchImpl: ownerFetch });
   assert.equal(response.status, 200);
   assert.equal(await count(fixture.d1, "email_outbox"), 2, "An intentional owner resend creates exactly one new logical message.");
@@ -211,7 +236,7 @@ async function testDuplicateStripeDelivery(modules) {
   const env = {
     ...deliveryEnv(fixture.d1),
     PAYMENT_PIPELINE_STAGE: "staging",
-    RESEND_DELIVERY_ENABLED: "true",
+    EMAIL_DELIVERY_ENABLED: "true",
     STRIPE_WEBHOOK_SECRET: "whsec_stripe_delivery_test",
     TRG_PRODUCTS: bucket()
   };
@@ -264,22 +289,11 @@ async function orderFixture(orders, paid) {
 }
 
 function deliveryEnv(d1) {
-  return { ORDER_ACCESS_SIGNING_SECRET: ACCESS_SECRET, PUBLIC_SITE_ORIGIN: "https://staging.example", RESEND_API_KEY: "re_test_delivery", RESEND_REPLY_TO: "support@example.com", TRG_ORDERS: d1 };
+  return { ORDER_ACCESS_SIGNING_SECRET: ACCESS_SECRET, PUBLIC_SITE_ORIGIN: "https://staging.example", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", CLOUDFLARE_EMAIL_API_TOKEN: "re_test_delivery", EMAIL_REPLY_TO: "support@example.com", TRG_ORDERS: d1 };
 }
 
 function bucket() {
   return { async get(key) { return key === FIXTURE_PRODUCT.r2ObjectKey ? { body: PDF, size: PDF.length } : null; }, async head(key) { return key === FIXTURE_PRODUCT.r2ObjectKey ? { size: PDF.length } : null; } };
-}
-
-function resendEvent(type, emailId) {
-  sequence += 1;
-  return { created_at: new Date(NOW).toISOString(), data: { email_id: emailId }, type, testId: sequence };
-}
-
-async function sendResendWebhook(webhook, d1, event, options = {}) {
-  const raw = JSON.stringify(event); const timestamp = Math.floor(NOW / 1000); const id = `msg_test_${String(sequence).padStart(8, "0")}`;
-  const signature = options.badSignature ? "v1,AAAA" : `v1,${await resendSignature(id, timestamp, raw)}`;
-  return webhook.handleResendWebhookRequest(new Request("https://staging.example/api/resend/webhook", { body: raw, headers: { "svix-id": id, "svix-signature": signature, "svix-timestamp": String(timestamp) }, method: "POST" }), { RESEND_WEBHOOK_SECRET: RESEND_SECRET, TRG_ORDERS: d1 }, { nowMs: NOW });
 }
 
 async function ownerMutation(handler, env, publicOrderId, action, options = {}) {
@@ -300,13 +314,6 @@ async function stripeSignature(raw, secret, timestamp) {
   return `t=${timestamp},v1=${Buffer.from(value).toString("hex")}`;
 }
 
-async function resendSignature(id, timestamp, raw) {
-  const keyBytes = Buffer.from(RESEND_SECRET.slice(6), "base64");
-  const key = await crypto.subtle.importKey("raw", keyBytes, { hash: "SHA-256", name: "HMAC" }, false, ["sign"]);
-  const value = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${id}.${timestamp}.${raw}`)));
-  return Buffer.from(value).toString("base64");
-}
-
 function createDatabase() {
   const raw = new DatabaseSync(":memory:"); raw.exec("PRAGMA foreign_keys=ON;"); for (const migration of MIGRATIONS) raw.exec(fs.readFileSync(migration, "utf8")); return { d1: adapter(raw), raw };
 }
@@ -320,6 +327,7 @@ function prepared(statement, values=[]) {
 }
 
 async function count(d1, table) { return Number((await d1.prepare(`SELECT COUNT(*) AS count FROM ${table}`).first()).count); }
+function accepted(id) { return json({ success: true, result: { message_id: id, queued: ["buyer@example.com"] } }, 200); }
 function json(body, status) { return new Response(JSON.stringify(body), { headers: { "content-type": "application/json" }, status }); }
 function load(relative) { return import(pathToFileURL(path.join(ROOT, relative)).href); }
 

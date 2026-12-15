@@ -1,111 +1,35 @@
 const assert = require("node:assert/strict");
-
-async function loadProvider() {
-  return import("../functions/_lib/email-provider.mjs");
-}
-
-const message = {
-  html: "<p>Hello</p>",
-  subject: "Provider test",
-  text: "Hello",
-  to: "recipient@example.com"
-};
-
-function assertResendRequest(url, init, apiKey = "re_test_key") {
-  assert.equal(url, "https://api.resend.com/emails");
-  assert.equal(init.method, "POST");
-  assert.equal(init.headers.authorization, `Bearer ${apiKey}`);
-  assert.equal(init.headers.accept, "application/json");
-  assert.equal(init.headers["content-type"], "application/json");
-  assert.equal(init.headers["idempotency-key"], "provider-test-key");
-  assert.deepEqual(JSON.parse(init.body), {
-    from: "Tobacco Road Games <orders@tobaccoroadgames.com>",
-    html: message.html,
-    reply_to: "support@example.com",
-    subject: message.subject,
-    tags: [],
-    text: message.text,
-    to: [message.to]
-  });
-}
-
-async function testDefaultFetchKeepsRuntimeBinding() {
-  const { createEmailProvider } = await loadProvider();
-  const originalFetch = globalThis.fetch;
-  let called = false;
-  globalThis.fetch = function boundFetch(url, init) {
-    called = true;
-    assert.equal(this, globalThis, "Default fetch should be invoked with the runtime global binding.");
-    assertResendRequest(url, init);
-    return Promise.resolve(Response.json({ id: "email_123" }));
-  };
-  try {
-    const provider = createEmailProvider({
-      RESEND_API_KEY: "re_test_key",
-      RESEND_REPLY_TO: "support@example.com"
-    });
-    assert.deepEqual(await provider.send(message, { idempotencyKey: "provider-test-key" }), {
-      id: "email_123",
-      status: "accepted"
-    });
-    assert.equal(called, true);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-}
-
-async function testInjectedFetchStillWorks() {
-  const { ResendEmailProvider } = await loadProvider();
-  let called = false;
-  const provider = new ResendEmailProvider({
-    apiKey: "re_injected_key",
-    replyTo: "support@example.com",
-    fetchImpl: async (url, init) => {
-      called = true;
-      assertResendRequest(url, init, "re_injected_key");
-      return Response.json({ id: "email_injected" });
-    }
-  });
-  assert.deepEqual(await provider.send(message, { idempotencyKey: "provider-test-key" }), {
-    id: "email_injected",
-    status: "accepted"
-  });
-  assert.equal(called, true);
-}
-
-async function testProviderFailuresStaySanitized() {
-  const { EmailProviderError, ResendEmailProvider } = await loadProvider();
-  const provider = new ResendEmailProvider({
-    apiKey: "re_failure_key",
-    replyTo: "support@example.com",
-    fetchImpl: async () => Response.json({
-      name: "validation_error",
-      message: "The sending domain is not verified."
-    }, { status: 403, statusText: "Forbidden" })
-  });
-
-  await assert.rejects(
-    () => provider.send(message, { idempotencyKey: "provider-test-key" }),
-    (error) => {
-      assert.equal(error instanceof EmailProviderError, true);
-      assert.equal(error.message, "The email provider could not accept the message.");
-      assert.equal(error.code, "validation_error");
-      assert.equal(error.httpStatus, 403);
-      assert.equal(error.retryable, false);
-      assert.equal(error.indeterminate, false);
-      assert.equal(String(error).includes("recipient@example.com"), false);
-      assert.equal(String(error).includes("The sending domain is not verified."), false);
-      return true;
-    }
-  );
-}
-
+const accountId = "0123456789abcdef0123456789abcdef";
+const env = { CLOUDFLARE_ACCOUNT_ID: accountId, CLOUDFLARE_EMAIL_API_TOKEN: "test-token", EMAIL_REPLY_TO: "support@example.com" };
+const message = { html: "<p>Hello</p>", subject: "Provider test", text: "Hello", to: "recipient@example.com" };
 (async () => {
-  await testDefaultFetchKeepsRuntimeBinding();
-  await testInjectedFetchStillWorks();
-  await testProviderFailuresStaySanitized();
-  console.log("Email provider tests passed.");
-})().catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+  const { createEmailProvider, EmailProviderError, isEmailDeliveryConfigured } = await import("../functions/_lib/email-provider.mjs");
+  assert.equal(isEmailDeliveryConfigured(env), true);
+  assert.equal(isEmailDeliveryConfigured({ ...env, CLOUDFLARE_EMAIL_API_TOKEN: "" }), false);
+  for (const sender of ["account", "noreply", "orders", "support", "rv"]) {
+    const provider = createEmailProvider(env, { fetchImpl: async (url, init) => {
+      assert.equal(url, `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`);
+      assert.equal(init.headers.authorization, "Bearer test-token");
+      const payload = JSON.parse(init.body);
+      assert.deepEqual(payload.from, { address: `${sender}@tobaccoroadgames.com`, name: "Tobacco Road Games" });
+      assert.equal(payload.reply_to, env.EMAIL_REPLY_TO);
+      assert.equal(payload.to, message.to);
+      assert.ok(payload.html.includes(message.html));
+      assert.ok(payload.html.includes(payload.from.address));
+      assert.equal(payload.text, message.text);
+      return Response.json({ success: true, result: { message_id: "id", queued: [message.to] } });
+    } });
+    assert.deepEqual(await provider.send({ ...message, sender }), { id: "id", status: "accepted" });
+  }
+  for (const [fetchImpl, code, retryable] of [
+    [async () => { throw Error("network"); }, "provider_acceptance_unknown", false],
+    [async () => Response.json({ success: false }, { status: 500 }), "provider_acceptance_unknown", false],
+    [async () => Response.json({ success: false }, { status: 429 }), "provider_rate_limited", true],
+    [async () => Response.json({ success: false }, { status: 403 }), "provider_http_403", false],
+    [async () => Response.json({ success: true, result: { message_id: "id", suppressed_recipients: [message.to] } }), "provider_suppressed", false]
+  ]) {
+    await assert.rejects(() => createEmailProvider(env, { fetchImpl }).send(message),
+      error => error instanceof EmailProviderError && error.code === code && error.retryable === retryable);
+  }
+  console.log("Cloudflare email provider tests passed.");
+})().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,4 +1,5 @@
 import { EmailProviderError, createEmailProvider, isEmailDeliveryConfigured } from "./email-provider.mjs";
+import { EMAIL_SENDERS, withEmailStationery } from "./email-stationery.mjs";
 import {
   ensureActiveOrderAccessCredential,
   getActiveOrderAccessCredential,
@@ -107,7 +108,7 @@ export async function ensureOrderDeliveryMessage(database, env, orderId, options
     items,
     order,
     origin: normalizeOrigin(env.PUBLIC_SITE_ORIGIN),
-    supportEmail: String(env.RESEND_REPLY_TO || "").trim().toLowerCase()
+    supportEmail: String(env.EMAIL_REPLY_TO || "").trim().toLowerCase()
   });
   const payloadHash = await hashEmailPayload(message);
   const createdAt = nowIso(options.nowMs);
@@ -118,7 +119,7 @@ export async function ensureOrderDeliveryMessage(database, env, orderId, options
         order_id, order_access_credential_id, purpose, message_number,
         message_key, payload_hash, provider, provider_idempotency_key,
         status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'resend', ?, 'pending', ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, 'cloudflare', ?, 'pending', ?, ?)
     `).bind(
       normalizedOrderId,
       Number(access.credential.id),
@@ -157,15 +158,13 @@ export async function dispatchOrderEmail(database, env, outboxId, options = {}) 
   if (outbox.status === "failed") {
     return { duplicate: true, outbox, retryable: false };
   }
-  if (Number(outbox.attempt_count) > 0 && providerIdempotencyWindowExpired(outbox.last_attempt_at, options.nowMs)) {
-    const failed = await markOutboxFailure(
-      database,
-      outbox,
-      "provider_idempotency_window_expired",
-      false,
-      options.nowMs
-    );
-    return { duplicate: true, errorCode: "provider_idempotency_window_expired", outbox: failed, retryable: false };
+  if (outbox.provider !== "cloudflare") {
+    const failed = await markOutboxFailure(database, outbox, "legacy_provider_requires_review", false, options.nowMs);
+    return { duplicate: true, errorCode: "legacy_provider_requires_review", outbox: failed, retryable: false };
+  }
+  // A pending attempt may already have reached Cloudflare. Never submit it again automatically.
+  if (outbox.status === "pending" && Number(outbox.attempt_count) > 0) {
+    return { duplicate: true, errorCode: "provider_acceptance_unknown", outbox, retryable: false };
   }
 
   const order = await getOrderById(database, Number(outbox.order_id));
@@ -180,31 +179,50 @@ export async function dispatchOrderEmail(database, env, outboxId, options = {}) 
   const accessToken = await reconstructOrderAccessToken(credential, env.ORDER_ACCESS_SIGNING_SECRET, {
     nowMs: options.nowMs
   });
-  const message = buildOrderEmail({
+  let message = buildOrderEmail({
     accessToken,
     items,
     order,
     origin: normalizeOrigin(env.PUBLIC_SITE_ORIGIN),
-    supportEmail: String(env.RESEND_REPLY_TO || "").trim().toLowerCase()
+    supportEmail: String(env.EMAIL_REPLY_TO || "").trim().toLowerCase()
   });
   if (await hashEmailPayload(message) !== outbox.payload_hash) {
-    await markOutboxFailure(database, outbox, "outbox_payload_mismatch", false, options.nowMs);
-    throw new OrderDeliveryError("outbox_payload_mismatch");
+    // Preserve the exact payload for orders queued before stationery was introduced.
+    message = buildOrderEmail({
+      accessToken, items, order, stationery: false,
+      origin: normalizeOrigin(env.PUBLIC_SITE_ORIGIN),
+      supportEmail: String(env.EMAIL_REPLY_TO || "").trim().toLowerCase()
+    });
+    if (await hashEmailPayload(message) !== outbox.payload_hash) {
+      message = buildOrderEmail({
+        accessToken, items, order, stationery: false, originalReference: true,
+        origin: normalizeOrigin(env.PUBLIC_SITE_ORIGIN),
+        supportEmail: String(env.EMAIL_REPLY_TO || "").trim().toLowerCase()
+      });
+    }
+    if (await hashEmailPayload(message) !== outbox.payload_hash) {
+      await markOutboxFailure(database, outbox, "outbox_payload_mismatch", false, options.nowMs);
+      throw new OrderDeliveryError("outbox_payload_mismatch");
+    }
   }
 
   const attemptedAt = nowIso(options.nowMs);
-  await database.prepare(`
+  const claim = await database.prepare(`
     UPDATE email_outbox
-    SET attempt_count = attempt_count + 1,
+    SET status = 'pending', attempt_count = attempt_count + 1,
         last_attempt_at = ?, updated_at = ?, failure_code = NULL
-    WHERE id = ? AND status IN ('pending', 'delayed')
-  `).bind(attemptedAt, attemptedAt, Number(outbox.id)).run();
+    WHERE id = ? AND status = ? AND attempt_count = ?
+  `).bind(attemptedAt, attemptedAt, Number(outbox.id), outbox.status, Number(outbox.attempt_count)).run();
+  if (Number(claim.meta?.changes) !== 1) {
+    return { duplicate: true, outbox: await getOutboxById(database, outbox.id), retryable: false };
+  }
 
   const provider = options.provider || createEmailProvider(env, { fetchImpl: options.fetchImpl });
   let providerResult;
   try {
     providerResult = await provider.send(message, {
-      idempotencyKey: outbox.provider_idempotency_key
+      idempotencyKey: outbox.provider_idempotency_key,
+      stationery: false
     });
   } catch (error) {
     const retryable = error instanceof EmailProviderError && error.retryable;
@@ -245,11 +263,6 @@ export async function getOutboxByMessageKey(database, messageKey) {
     .bind(String(messageKey || "")).first();
 }
 
-export async function getOutboxByProviderMessageId(database, providerMessageId) {
-  const id = String(providerMessageId || "").trim();
-  return id ? database.prepare("SELECT * FROM email_outbox WHERE provider_message_id = ?").bind(id).first() : null;
-}
-
 export async function listOrderEmailOutbox(database, orderId) {
   return allRows(database.prepare(`
     SELECT id, purpose, message_number, provider, provider_message_id, status,
@@ -259,20 +272,22 @@ export async function listOrderEmailOutbox(database, orderId) {
   `).bind(positiveInteger(orderId) || 0));
 }
 
-export function buildOrderEmail({ accessToken, items, order, origin, supportEmail }) {
+export function buildOrderEmail({ accessToken, items, order, origin, supportEmail, stationery = true, originalReference = false }) {
+  const format = (message) => stationery ? withEmailStationery(message, EMAIL_SENDERS.orders) : message;
   const accessUrl = `${origin}/store/order-access?credential=${encodeURIComponent(accessToken)}`;
   const productTitles = items.map((item) => String(item.product_title_snapshot || "Product"));
   const amount = formatMoney(order.total_cents, order.currency);
   const productText = productTitles.map((title) => `- ${title}`).join("\n");
   const productHtml = productTitles.map((title) => `<li>${escapeHtml(title)}</li>`).join("");
-  const subject = `Your Tobacco Road Games order ${order.public_id}`;
+  const emailReference = originalReference ? String(order.public_id) : String(order.public_id).replace(/^TRG-/i, "");
+  const subject = `Your Tobacco Road Games order ${emailReference}`;
   if (order.catalog_source === "native_d1" && !order.user_id) {
-    const text = `Your Tobacco Road Games purchase is confirmed.\n\nOrder: ${order.public_id}\nPurchased products:\n${productText}\nAmount paid: ${amount}\n\nClaim this purchase using the verified account with this email address:\n${accessUrl}\n\nThe secure claim link expires in 30 days. After claiming, your products remain in My Library and download through your signed-in account.\n\nNeed help? Reply to this email or contact ${supportEmail}.\n`;
+    const text = `Your Tobacco Road Games purchase is confirmed.\n\nOrder: ${emailReference}\nPurchased products:\n${productText}\nAmount paid: ${amount}\n\nClaim this purchase using the verified account with this email address:\n${accessUrl}\n\nThe secure claim link expires in 30 days. After claiming, your products remain in My Library and download through your signed-in account.\n\nNeed help? Reply to this email or contact ${supportEmail}.\n`;
     const html = `<!doctype html>
 <html lang="en"><body style="margin:0;padding:24px;background:#f7f2e8;color:#24170f;font-family:Arial,sans-serif;line-height:1.55">
 <main style="max-width:620px;margin:0 auto;background:#fff;padding:28px;border:1px solid #ddcfb5;border-radius:12px">
 <h1 style="margin-top:0;font-size:24px">Your purchase is confirmed</h1>
-<p><strong>Order:</strong> ${escapeHtml(order.public_id)}</p>
+<p><strong>Order:</strong> ${escapeHtml(emailReference)}</p>
 <p><strong>Purchased products:</strong></p><ul>${productHtml}</ul>
 <p><strong>Amount paid:</strong> ${escapeHtml(amount)}</p>
 <p>Sign in or create a Tobacco Road Games account with this verified email address, then claim the purchase. Ownership will remain in My Library.</p>
@@ -281,7 +296,7 @@ export function buildOrderEmail({ accessToken, items, order, origin, supportEmai
 <p>Need help? Reply to this email or contact <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>.</p>
 <p style="color:#66584b;font-size:13px">This is a transactional purchase message from Tobacco Road Games.</p>
 </main></body></html>`;
-    return {
+    return format({
       accessUrl,
       html,
       subject,
@@ -291,21 +306,21 @@ export function buildOrderEmail({ accessToken, items, order, origin, supportEmai
       ],
       text,
       to: order.customer_email
-    };
+    });
   }
-  const text = `Your Tobacco Road Games order is ready.\n\nOrder: ${order.public_id}\nPurchased products:\n${productText}\nAmount paid: ${amount}\n\nAccess your downloads:\n${accessUrl}\n\nNeed help? Reply to this email or contact ${supportEmail}.\n`;
+  const text = `Your Tobacco Road Games order is ready.\n\nOrder: ${emailReference}\nPurchased products:\n${productText}\nAmount paid: ${amount}\n\nAccess your downloads:\n${accessUrl}\n\nNeed help? Reply to this email or contact ${supportEmail}.\n`;
   const html = `<!doctype html>
 <html lang="en"><body style="margin:0;padding:24px;background:#f7f2e8;color:#24170f;font-family:Arial,sans-serif;line-height:1.55">
 <main style="max-width:620px;margin:0 auto;background:#fff;padding:28px;border:1px solid #ddcfb5;border-radius:12px">
 <h1 style="margin-top:0;font-size:24px">Your order is ready</h1>
-<p><strong>Order:</strong> ${escapeHtml(order.public_id)}</p>
+<p><strong>Order:</strong> ${escapeHtml(emailReference)}</p>
 <p><strong>Purchased products:</strong></p><ul>${productHtml}</ul>
 <p><strong>Amount paid:</strong> ${escapeHtml(amount)}</p>
 <p style="margin:28px 0"><a href="${escapeHtml(accessUrl)}" style="display:inline-block;padding:12px 18px;border-radius:8px;background:#6f431e;color:#fff;text-decoration:none;font-weight:bold">Access your downloads</a></p>
 <p>Need help? Reply to this email or contact <a href="mailto:${escapeHtml(supportEmail)}">${escapeHtml(supportEmail)}</a>.</p>
 <p style="color:#66584b;font-size:13px">This is a transactional order-delivery message from Tobacco Road Games.</p>
 </main></body></html>`;
-  return {
+  return format({
     accessUrl,
     html,
     subject,
@@ -315,7 +330,7 @@ export function buildOrderEmail({ accessToken, items, order, origin, supportEmai
     ],
     text,
     to: order.customer_email
-  };
+  });
 }
 
 async function markOutboxFailure(database, outbox, code, retryable, nowMs) {
@@ -370,12 +385,6 @@ function normalizeOrigin(value) {
 function safeFailureCode(value) {
   const normalized = String(value || "provider_failure").toLowerCase();
   return /^[a-z0-9_-]{1,80}$/.test(normalized) ? normalized : "provider_failure";
-}
-
-function providerIdempotencyWindowExpired(lastAttemptAt, nowMs) {
-  const attemptedAt = Date.parse(String(lastAttemptAt || ""));
-  const current = Number.isFinite(nowMs) ? Number(nowMs) : Date.now();
-  return Number.isFinite(attemptedAt) && current - attemptedAt >= 23 * 60 * 60 * 1000;
 }
 
 function positiveInteger(value) {

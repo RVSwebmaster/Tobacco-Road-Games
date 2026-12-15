@@ -639,8 +639,8 @@ function createEnv(options = {}) {
   `);
   raw.exec(FOCUSED_ACCOUNT_PROFILE_MIGRATION);
   const env = {
-    RESEND_API_KEY: options.resendApiKey ?? "re_test",
-    RESEND_REPLY_TO: options.resendReplyTo ?? "reply@example.com",
+    CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", CLOUDFLARE_EMAIL_API_TOKEN: options.resendApiKey ?? "re_test",
+    EMAIL_REPLY_TO: options.resendReplyTo ?? "reply@example.com",
     TRG_ORDERS: d1(raw, options),
   };
   if (!options.omitEmailProvider) {
