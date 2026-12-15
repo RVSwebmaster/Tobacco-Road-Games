@@ -1,7 +1,9 @@
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { pathToFileURL } = require("node:url");
 
 async function main() {
@@ -10,6 +12,58 @@ async function main() {
   const migrationLedger = require("../ops/release/migrations.json");
   const sha = "1b1a8a78e5cf24885b2ab24e3a30b7aacefb18a6";
   const manifestSha = "d".repeat(64);
+
+  const fingerprintFixture = fs.mkdtempSync(path.join(os.tmpdir(), "trg-release-fingerprint-"));
+  try {
+    const lineEndingRepo = path.join(fingerprintFixture, "git-repo");
+    const archiveDir = path.join(fingerprintFixture, "archive-output");
+    fs.mkdirSync(lineEndingRepo, { recursive: true });
+    fs.mkdirSync(archiveDir, { recursive: true });
+    const git = (args, options = {}) => execFileSync("git", args, { cwd: lineEndingRepo, ...options });
+    git(["init"]);
+    git(["config", "user.name", "Release Test"]);
+    git(["config", "user.email", "release-test@example.invalid"]);
+    git(["config", "core.autocrlf", "false"]);
+    const committedText = Buffer.from("first line\nsecond line\n", "utf8");
+    fs.writeFileSync(path.join(lineEndingRepo, "404.html"), committedText);
+    git(["add", "404.html"]);
+    git(["commit", "-m", "fixture"]);
+    git(["config", "core.autocrlf", "true"]);
+    const committedBlob = git(["show", "HEAD:404.html"]);
+    const archiveFile = path.join(fingerprintFixture, "source.tar");
+    pipeline.writeGitArchive("HEAD", archiveFile, lineEndingRepo);
+    execFileSync("tar", ["-xf", archiveFile, "-C", archiveDir]);
+    assert.deepEqual(fs.readFileSync(path.join(archiveDir, "404.html")), committedBlob, "release archive must preserve committed Git blob bytes when host core.autocrlf is enabled");
+
+    const normalizedA = path.join(fingerprintFixture, "normalized-a");
+    const normalizedB = path.join(fingerprintFixture, "normalized-b");
+    fs.mkdirSync(normalizedA);
+    fs.mkdirSync(normalizedB);
+    fs.writeFileSync(path.join(normalizedA, "404.html"), "one\r\ntwo\r\n", "utf8");
+    fs.writeFileSync(path.join(normalizedB, "404.html"), "one\ntwo\n", "utf8");
+    fs.writeFileSync(path.join(normalizedA, "_redirects"), "/old /new 301\r\n", "utf8");
+    fs.writeFileSync(path.join(normalizedB, "_redirects"), "/old /new 301\n", "utf8");
+    const binaryBytes = Buffer.from([0, 255, 13, 10, 1]);
+    fs.writeFileSync(path.join(normalizedA, "image.bin"), binaryBytes);
+    fs.writeFileSync(path.join(normalizedB, "image.bin"), binaryBytes);
+    fs.writeFileSync(path.join(normalizedA, "trg-release.json"), "{\"releaseId\":\"artifact\"}");
+    fs.writeFileSync(path.join(normalizedB, "trg-release.json"), "{\"releaseId\":\"cloudflare\"}");
+    const canonicalA = pipeline.hashCanonicalSourceOutput(normalizedA);
+    assert.equal(pipeline.hashCanonicalSourceOutput(normalizedB), canonicalA, "canonical fingerprint must ignore CRLF/LF differences in known text output and generated release markers");
+    fs.writeFileSync(path.join(normalizedB, "404.html"), "changed\n", "utf8");
+    assert.notEqual(pipeline.hashCanonicalSourceOutput(normalizedB), canonicalA, "canonical fingerprint must detect changed text content");
+    fs.writeFileSync(path.join(normalizedB, "404.html"), "one\ntwo\n", "utf8");
+    fs.writeFileSync(path.join(normalizedB, "image.bin"), Buffer.from([0, 255, 13, 10, 2]));
+    assert.notEqual(pipeline.hashCanonicalSourceOutput(normalizedB), canonicalA, "canonical fingerprint must hash binary content without line-ending normalization");
+    fs.writeFileSync(path.join(normalizedB, "image.bin"), binaryBytes);
+    fs.writeFileSync(path.join(normalizedB, "extra.txt"), "additional\n", "utf8");
+    assert.notEqual(pipeline.hashCanonicalSourceOutput(normalizedB), canonicalA, "canonical fingerprint must detect additional files");
+    fs.rmSync(path.join(normalizedB, "extra.txt"));
+    fs.rmSync(path.join(normalizedB, "image.bin"));
+    assert.notEqual(pipeline.hashCanonicalSourceOutput(normalizedB), canonicalA, "canonical fingerprint must detect missing files");
+  } finally {
+    fs.rmSync(fingerprintFixture, { recursive: true, force: true });
+  }
 
   const markerCalls = [];
   const publicMarker = { commitSha: sha, releaseId: "release-under-test", sourceOutputSha256: manifestSha };
@@ -260,14 +314,25 @@ bucket_name = "trg-products-acceptance"
   assert.equal(pipeline.validateDeploymentRecord({ target: "preview", manifest, deployment: { ...deployment, Environment: "Production" }, publicMarker: marker }).ok, false, "Wrong deployment classification must fail.");
   assert.equal(pipeline.validateDeploymentRecord({ target: "preview", manifest, deployment, publicMarker: { ...marker, commitSha: "0".repeat(40) } }).ok, false, "Deployed marker with a different full SHA must fail.");
   const automaticMainMarker = { schemaVersion: 1, commitSha: sha, branch: "main", buildProvider: "cloudflare-pages", sourceOutputSha256: manifest.sourceOutputSha256 };
-  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: automaticMainMarker }).ok, true, "Git-connected main deployment must prove its exact full SHA and static source fingerprint");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: automaticMainMarker }).ok, true, "Git-connected main deployment must prove its exact full SHA and raw source fingerprint");
+  const canonicalSourceOutputSha256 = "b".repeat(64);
+  const canonicalMainMarker = { ...automaticMainMarker, sourceOutputSha256: canonicalSourceOutputSha256 };
+  const canonicalProductionGate = pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: canonicalMainMarker, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 });
+  assert.equal(canonicalProductionGate.ok, true, "verified canonical line-ending fingerprint may cover the automatic Cloudflare Production main build");
+  assert.equal(canonicalProductionGate.sourceOutputFingerprintMode, "canonical-line-endings", "Production verification records the distinct canonical fingerprint mode");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...canonicalMainMarker, sourceOutputSha256: "c".repeat(64) }, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "an unverified Production fingerprint must be rejected");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...canonicalMainMarker, buildProvider: "other" }, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "canonical fingerprint must be rejected for an unrecognized Production build provider");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...canonicalMainMarker, branch: "development" }, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "canonical fingerprint must be rejected for any branch other than configured Production main");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...canonicalMainMarker, releaseId: "other-release" }, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "canonical fingerprint must be rejected when the marker claims a conflicting release ID");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "preview", manifest, deployment, publicMarker: canonicalMainMarker, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "Preview may not use the Production-only canonical fingerprint exception");
+  assert.equal(pipeline.validateDeploymentRecord({ target: "staging", manifest, deployment: { Environment: "Production", Branch: "staging", Source: sha.slice(0, 7) }, publicMarker: canonicalMainMarker, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "Staging may not use the Production-only canonical fingerprint exception");
   assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...automaticMainMarker, branch: "development" } }).ok, false, "Automatic deployment marker from another branch must fail production verification");
   assert.equal(pipeline.validateDeploymentRecord({ target: "production", manifest, deployment: { Environment: "Production", Branch: "main", Source: sha.slice(0, 7) }, publicMarker: { ...automaticMainMarker, releaseId: "other-release" } }).ok, false, "Conflicting release identity must not be accepted as a Cloudflare main marker");
 
   const sourceRecord = { commitSha: sha, manifestSha256: manifestSha };
   const stagingRecord = { ...sourceRecord, deploymentId: "staging-id", deploymentUrl: "https://staging.pages.dev", deploymentEnvironment: "Production", branch: "staging" };
   const stagingEvidence = { ...sourceRecord, passed: true };
-  const productionRecord = { ...sourceRecord, sourceOutputSha256: manifest.sourceOutputSha256, deploymentId: "production-id", deploymentUrl: "https://live.pages.dev", deploymentEnvironment: "Production", branch: "main" };
+  const productionRecord = { ...sourceRecord, sourceOutputSha256: manifest.sourceOutputSha256, deployedSourceOutputSha256: canonicalSourceOutputSha256, sourceOutputFingerprintMode: "canonical-line-endings", deploymentId: "production-id", deploymentUrl: "https://live.pages.dev", deploymentEnvironment: "Production", branch: "main" };
   const productionEvidence = { ...sourceRecord, passed: true };
   const releaseEvidence = pipeline.validateReleaseEvidence({
     manifest: { commitSha: sha, manifestSha256: manifestSha },
@@ -289,9 +354,10 @@ bucket_name = "trg-products-acceptance"
     productionChecks: productionEvidence
   }).ok, false, "different staging artifact fingerprint must fail release closeout");
 
-  assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: true, production: productionRecord, expectedSourceOutputSha256: manifest.sourceOutputSha256 }).ok, true, "main at exact accepted live SHA, matching static fingerprint, and development descended from main should close successfully");
+  assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: true, production: productionRecord, expectedSourceOutputSha256: manifest.sourceOutputSha256, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, true, "main at exact accepted live SHA, immutable manifest fingerprint, separately verified deployed fingerprint, and development descended from main should close successfully");
   assert.equal(pipeline.validateProductionClosure({ mainSha: "0".repeat(40), developmentSha, developmentDescendsFromMain: true, production: productionRecord, expectedSourceOutputSha256: manifest.sourceOutputSha256 }).ok, false, "main stale relative to the recorded live production source must not close");
-  assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: true, production: productionRecord, expectedSourceOutputSha256: "0".repeat(64) }).ok, false, "production with a different static artifact fingerprint must not close");
+  assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: true, production: productionRecord, expectedSourceOutputSha256: "0".repeat(64), expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "production with a different immutable static artifact fingerprint must not close");
+  assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: true, production: { ...productionRecord, deployedSourceOutputSha256: "c".repeat(64) }, expectedSourceOutputSha256: manifest.sourceOutputSha256, expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256 }).ok, false, "production with a different deployed marker fingerprint must not close");
   assert.equal(pipeline.validateProductionClosure({ mainSha: sha, developmentSha, developmentDescendsFromMain: false, production: productionRecord, expectedSourceOutputSha256: manifest.sourceOutputSha256 }).ok, false, "release closeout must stop if development no longer descends from main");
 
   const accountMigration = { id: "account-profile-072", sha256: focusedMigration.sha256, databaseIds: { staging: environments.staging.bindings.production.d1.TRG_ORDERS } };
