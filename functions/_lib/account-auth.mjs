@@ -580,6 +580,7 @@ async function sendPasswordResetEmail(request, env, user, token, options = {}) {
 }
 
 async function sendAccountEmail(env, message, idempotencyKey, options = {}) {
+  message = { ...message, sender: "account" };
   if (options.emailProvider) return options.emailProvider.send(message, { idempotencyKey });
   if (env.emailProvider) return env.emailProvider.send(message, { idempotencyKey });
   if (!isEmailDeliveryConfigured(env)) {

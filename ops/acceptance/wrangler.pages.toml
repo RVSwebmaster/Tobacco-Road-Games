@@ -7,7 +7,7 @@ MARKETPLACE_WRITE_POLICY = "enabled"
 PAYMENT_PIPELINE_STAGE = "staging"
 NATIVE_LIVE_CHECKOUT_MODE = "disabled"
 PUBLIC_SITE_ORIGIN = "https://tobacco-road-games-acceptance.pages.dev"
-RESEND_DELIVERY_ENABLED = "false"
+EMAIL_DELIVERY_ENABLED = "false"
 NATIVE_GUEST_CHECKOUT_MODE = "disabled"
 NATIVE_GUEST_CLAIM_MODE = "disabled"
 

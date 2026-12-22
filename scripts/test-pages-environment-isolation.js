@@ -20,12 +20,12 @@ async function main() {
   assert.match(preview, /NATIVE_LIVE_CHECKOUT_MODE\s*=\s*"disabled"/);
   assert.match(preview, /NATIVE_GUEST_CHECKOUT_MODE\s*=\s*"disabled"/);
   assert.match(preview, /NATIVE_GUEST_CLAIM_MODE\s*=\s*"disabled"/);
-  assert.match(preview, /RESEND_DELIVERY_ENABLED\s*=\s*"false"/);
-  assert.doesNotMatch(preview, /d1_databases|r2_buckets|TRG_ORDERS|TRG_PRODUCTS|STRIPE|RESEND_API_KEY/);
+  assert.match(preview, /EMAIL_DELIVERY_ENABLED\s*=\s*"false"/);
+  assert.doesNotMatch(preview, /d1_databases|r2_buckets|TRG_ORDERS|TRG_PRODUCTS|STRIPE|CLOUDFLARE_EMAIL_API_TOKEN/);
 
   assert.match(production, /PAYMENT_PIPELINE_STAGE\s*=\s*"production"/);
   assert.match(production, /NATIVE_LIVE_CHECKOUT_MODE\s*=\s*"disabled"/);
-  assert.match(production, /RESEND_DELIVERY_ENABLED\s*=\s*"false"/);
+  assert.match(production, /EMAIL_DELIVERY_ENABLED\s*=\s*"false"/);
   assert.match(production, new RegExp(PRODUCTION_D1_ID.replaceAll("-", "\\-")));
   assert.match(production, /bucket_name\s*=\s*"trg-products"/);
   assert.doesNotMatch(production, new RegExp(`${STAGING_D1_ID}|${ACCEPTANCE_D1_ID}`));

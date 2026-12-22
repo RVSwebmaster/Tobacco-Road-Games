@@ -205,7 +205,7 @@ function preparingBody(order) {
 }
 
 function supportBody(order, env) {
-  const support = String(env.RESEND_REPLY_TO || "Tobacco Road Games support");
+  const support = String(env.EMAIL_REPLY_TO || "Tobacco Road Games support");
   return `
     <p class="section-heading__kicker">Order Delivery</p>
     <h1>Your order needs assistance.</h1>

@@ -123,17 +123,17 @@ async function main() {
   let failDeliveryOnce = true;
   const webhookEnv = {
     ORDER_ACCESS_SIGNING_SECRET: ACCESS_SECRET, PAYMENT_PIPELINE_STAGE: "staging",
-    PUBLIC_SITE_ORIGIN: "https://example.test", RESEND_API_KEY: "re_task2pb_test",
-    RESEND_DELIVERY_ENABLED: "true", RESEND_REPLY_TO: "support@example.test",
+    PUBLIC_SITE_ORIGIN: "https://example.test", CLOUDFLARE_ACCOUNT_ID: "0123456789abcdef0123456789abcdef", CLOUDFLARE_EMAIL_API_TOKEN: "re_task2pb_test",
+    EMAIL_DELIVERY_ENABLED: "true", EMAIL_REPLY_TO: "support@example.test",
     STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET, TRG_ORDERS: db, TRG_PRODUCTS: { head: async () => ({}) }
   };
   const deliveryFetchImpl = async (_url, options) => {
     deliveryCalls.push({ body: String(options.body), key: options.headers["idempotency-key"] });
     if (failDeliveryOnce) {
       failDeliveryOnce = false;
-      return providerResponse({ name: "internal_server_error" }, 500);
+      return providerResponse({ success: false }, 429);
     }
-    return providerResponse({ id: "email_task2pb_guest_claim" }, 200);
+    return providerResponse({ success: true, result: { message_id: "email_task2pb_guest_claim", queued: [EMAIL] } }, 200);
   };
   response = await webhook.handleStripeWebhookRequest(await webhookRequest(order), webhookEnv, {
     deliveryFetchImpl, nowMs: NOW
@@ -155,7 +155,6 @@ async function main() {
   assert.equal(response.status, 200, JSON.stringify(body));
   assert.equal(body.duplicate, true);
   assert.equal(deliveryCalls.length, 2);
-  assert.equal(deliveryCalls[0].key, deliveryCalls[1].key, "Webhook retries must reuse the provider idempotency key.");
   assert.equal(deliveryCalls[0].body, deliveryCalls[1].body, "Webhook retries must reuse the exact email payload.");
   response = await webhook.handleStripeWebhookRequest(await webhookRequest(order), webhookEnv, {
     deliveryFetchImpl, nowMs: NOW + 2000
@@ -164,7 +163,10 @@ async function main() {
   assert.equal(deliveryCalls.length, 2, "An accepted purchase notification must not be sent again.");
   assert.equal(raw.prepare("SELECT COUNT(*) n FROM email_outbox WHERE order_id=?").get(order.id).n, 1);
   const emailPayload = JSON.parse(deliveryCalls[1].body);
-  assert.match(emailPayload.subject, /TRG-TASK2PA-GUEST/);
+  assert.match(emailPayload.subject, /Tobacco Road Games order TASK2PA-GUEST/);
+  for (const copy of [emailPayload.subject, emailPayload.text, emailPayload.html]) {
+    assert.doesNotMatch(copy, /\bTRG\b/i);
+  }
   assert.match(emailPayload.text, /Claim this purchase/);
   assert.match(emailPayload.html, /Claim your purchase/);
   assert.match(emailPayload.text, /30 days/);

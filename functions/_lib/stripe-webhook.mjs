@@ -621,7 +621,7 @@ export async function processStripeWebhookEvent(database, stripeEvent, options =
 }
 
 async function deliverProcessedPaidOrder(database, eventRecord, fulfillment, nativeEntitlements, options) {
-  if (String(options.deliveryEnv?.RESEND_DELIVERY_ENABLED || "").toLowerCase() !== "true") {
+  if (String(options.deliveryEnv?.EMAIL_DELIVERY_ENABLED || "").toLowerCase() !== "true") {
     return null;
   }
   const orderId = parsePositiveInteger(eventRecord?.internal_order_id);

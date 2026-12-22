@@ -44,6 +44,7 @@ const REQUIRED_STAGING_CHECKS = Object.freeze([
 const FULL_GIT_SHA = /^[a-f0-9]{40}$/i;
 const SHA256 = /^[a-f0-9]{64}$/i;
 const LINEAGE_EXCEPTION_TYPES = new Set(["emergency", "reconciliation"]);
+const CANONICAL_TEXT_EXTENSIONS = new Set([".css", ".html", ".js", ".json", ".mjs", ".svg", ".txt", ".xml"]);
 
 export function parseWranglerConfig(text) {
   const tables = new Map();
@@ -211,13 +212,20 @@ export function validateRollbackSnapshot(snapshot) {
   return { ok: errors.length === 0, errors };
 }
 
-export function validateProductionClosure({ mainSha, developmentSha, developmentDescendsFromMain, production, expectedSourceOutputSha256 }) {
+export function validateProductionClosure({ mainSha, developmentSha, developmentDescendsFromMain, production, expectedSourceOutputSha256, expectedCanonicalSourceOutputSha256 }) {
   const errors = [];
   if (!FULL_GIT_SHA.test(String(mainSha || "")) || production?.commitSha !== mainSha) {
     errors.push("Production cannot be considered closed unless origin/main exactly matches the accepted production source SHA.");
   }
   if (!SHA256.test(String(expectedSourceOutputSha256 || "")) || production?.sourceOutputSha256 !== expectedSourceOutputSha256) {
     errors.push("Production deployment does not match the exact static source output fingerprint in the approved release manifest.");
+  }
+  const fingerprintMode = production?.sourceOutputFingerprintMode;
+  const expectedDeploymentFingerprint = fingerprintMode === "canonical-line-endings"
+    ? expectedCanonicalSourceOutputSha256
+    : fingerprintMode === "raw" ? expectedSourceOutputSha256 : null;
+  if (!SHA256.test(String(expectedDeploymentFingerprint || "")) || production?.deployedSourceOutputSha256 !== expectedDeploymentFingerprint) {
+    errors.push("Production deployment marker does not match the verified source-output fingerprint mode.");
   }
   if (production?.branch !== "main" || production?.deploymentEnvironment !== "Production") {
     errors.push("Accepted production deployment metadata must identify the main branch in the Production environment.");
@@ -274,7 +282,7 @@ export function validatePromotion({ target, dirtyWorktree = false, commitSha, re
   return { ok: errors.length === 0, errors };
 }
 
-export function validateDeploymentRecord({ target, manifest, deployment, publicMarker }) {
+export function validateDeploymentRecord({ target, manifest, deployment, publicMarker, expectedCanonicalSourceOutputSha256 }) {
   const expected = readJson(ENVIRONMENT_FILE)[target];
   const errors = [];
   if (!expected) errors.push(`Unknown deployment target: ${target}`);
@@ -291,8 +299,18 @@ export function validateDeploymentRecord({ target, manifest, deployment, publicM
     && !publicMarker?.releaseId
     && publicMarker?.branch === expected?.deploymentBranch;
   if (!exactReleaseMarker && !exactCloudflareMainMarker) errors.push("Deployed trg-release.json is not tied to this release or an exact Cloudflare main build.");
-  if (publicMarker?.sourceOutputSha256 !== manifest.sourceOutputSha256) errors.push("Deployed static build fingerprint does not match the release manifest.");
-  return { ok: errors.length === 0, errors };
+  const exactSourceOutput = publicMarker?.sourceOutputSha256 === manifest.sourceOutputSha256;
+  const canonicalMainSourceOutput = exactCloudflareMainMarker
+    && SHA256.test(String(expectedCanonicalSourceOutputSha256 || ""))
+    && publicMarker?.sourceOutputSha256 === expectedCanonicalSourceOutputSha256;
+  if (!exactSourceOutput && !canonicalMainSourceOutput) {
+    errors.push("Deployed static build fingerprint matches neither the exact release output nor its verified canonical line-ending fingerprint.");
+  }
+  return {
+    ok: errors.length === 0,
+    errors,
+    sourceOutputFingerprintMode: exactSourceOutput ? "raw" : canonicalMainSourceOutput ? "canonical-line-endings" : null
+  };
 }
 
 export function validateStagingChecks(checks, manifest) {
@@ -341,6 +359,44 @@ export function validateManifestHash(manifest) {
 export function hashDirectory(directory) {
   const files = collectFiles(directory);
   return hashJson(files);
+}
+
+export function hashCanonicalSourceOutput(directory) {
+  const files = [];
+  function collect(current, root = directory) {
+    const entries = fs.readdirSync(current, { withFileTypes: true })
+      .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
+    for (const entry of entries) {
+      const candidate = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) throw new Error(`Symlinks are not allowed in a release artifact: ${candidate}`);
+      if (entry.isDirectory()) {
+        collect(candidate, root);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const relativePath = path.relative(root, candidate).split(path.sep).join("/");
+      if (relativePath === "trg-release.json") continue;
+      const original = fs.readFileSync(candidate);
+      const extension = path.extname(relativePath).toLowerCase();
+      let content = original;
+      if (relativePath === "_redirects" || CANONICAL_TEXT_EXTENSIONS.has(extension)) {
+        const decoded = original.toString("utf8");
+        const roundTrip = Buffer.from(decoded, "utf8");
+        if (roundTrip.equals(original)) content = Buffer.from(decoded.replace(/\r\n/g, "\n"), "utf8");
+      }
+      files.push({ path: relativePath, sha256: crypto.createHash("sha256").update(content).digest("hex") });
+    }
+  }
+  collect(directory);
+  return hashJson(files);
+}
+
+export function writeGitArchive(commitSha, archiveFile, cwd = REPOSITORY_ROOT) {
+  const archive = execFileSync("git", ["-c", "core.autocrlf=false", "archive", "--format=tar", commitSha], {
+    cwd,
+    maxBuffer: 256 * 1024 * 1024
+  });
+  fs.writeFileSync(archiveFile, archive);
 }
 
 function collectFiles(directory, root = directory) {
@@ -470,7 +526,7 @@ function runBuild(argv) {
   const sourceRoot = path.join(releaseRoot, "source");
   const archiveFile = path.join(releaseRoot, "source.tar");
   fs.mkdirSync(sourceRoot, { recursive: true });
-  fs.writeFileSync(archiveFile, execFileSync("git", ["archive", "--format=tar", commitSha], { cwd: REPOSITORY_ROOT, maxBuffer: 256 * 1024 * 1024 }));
+  writeGitArchive(commitSha, archiveFile);
   execFileSync("tar", ["-xf", archiveFile, "-C", sourceRoot], { cwd: REPOSITORY_ROOT, stdio: "inherit" });
   fs.unlinkSync(archiveFile);
 
@@ -688,7 +744,14 @@ async function runRecordDeployment(argv) {
     deployment?.Deployment,
     releaseMarkerOrigin(target, deployment?.Deployment, expected?.publicOrigin)
   );
-  const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
+  const canonicalSourceOutputSha256 = hashCanonicalSourceOutput(result.outputDirectory);
+  const gate = validateDeploymentRecord({
+    target,
+    manifest: result.manifest,
+    deployment,
+    publicMarker: marker,
+    expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256
+  });
   if (!gate.ok) throw new Error(gate.errors.join("\n"));
   const record = {
     target,
@@ -700,6 +763,8 @@ async function runRecordDeployment(argv) {
     commitSha: result.manifest.commitSha,
     manifestSha256: result.manifest.manifestSha256,
     sourceOutputSha256: result.manifest.sourceOutputSha256,
+    deployedSourceOutputSha256: marker.sourceOutputSha256,
+    sourceOutputFingerprintMode: gate.sourceOutputFingerprintMode,
     staticOutputSha256: result.manifest.pagesOutputSha256,
     verifiedAt: new Date().toISOString()
   };
@@ -767,7 +832,8 @@ function runFinalizeRecord(argv) {
     developmentSha: canonical.developmentSha,
     developmentDescendsFromMain: isGitAncestor(canonical.mainSha, canonical.developmentSha),
     production,
-    expectedSourceOutputSha256: verified.manifest.sourceOutputSha256
+    expectedSourceOutputSha256: verified.manifest.sourceOutputSha256,
+    expectedCanonicalSourceOutputSha256: hashCanonicalSourceOutput(verified.outputDirectory)
   });
   const rollbackGate = validateRollbackSnapshot(rollback);
   const closeoutErrors = [...lineageGate.errors, ...evidenceGate.errors, ...closureGate.errors, ...rollbackGate.errors];
@@ -840,8 +906,25 @@ async function runVerifyDeployment(argv) {
     deployment?.Deployment,
     releaseMarkerOrigin(target, deployment?.Deployment, expected?.publicOrigin)
   );
-  const gate = validateDeploymentRecord({ target, manifest: result.manifest, deployment, publicMarker: marker });
-  console.log(JSON.stringify({ target, deploymentId, commitSha: result.manifest.commitSha, manifestSha256: result.manifest.manifestSha256, ok: gate.ok, errors: gate.errors }, null, 2));
+  const canonicalSourceOutputSha256 = hashCanonicalSourceOutput(result.outputDirectory);
+  const gate = validateDeploymentRecord({
+    target,
+    manifest: result.manifest,
+    deployment,
+    publicMarker: marker,
+    expectedCanonicalSourceOutputSha256: canonicalSourceOutputSha256
+  });
+  console.log(JSON.stringify({
+    target,
+    deploymentId,
+    commitSha: result.manifest.commitSha,
+    manifestSha256: result.manifest.manifestSha256,
+    sourceOutputSha256: result.manifest.sourceOutputSha256,
+    deployedSourceOutputSha256: marker?.sourceOutputSha256 || null,
+    sourceOutputFingerprintMode: gate.sourceOutputFingerprintMode,
+    ok: gate.ok,
+    errors: gate.errors
+  }, null, 2));
   if (!gate.ok) process.exitCode = 1;
 }
 

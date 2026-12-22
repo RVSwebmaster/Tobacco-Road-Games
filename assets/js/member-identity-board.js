@@ -2,14 +2,14 @@
   const status = document.querySelector("[data-member-profile-status]");
   const profilePage = document.querySelector("[data-member-profile-page]");
   const profileHeading = document.querySelector("[data-member-profile-heading]");
-  const tierBadge = document.querySelector("[data-member-tier-badge]");
-  const tierBadgeFiles = new Map([
-    ["customer", "customer.png"],
-    ["creator", "creator.png"],
-    ["founding25", "founding-25.png"],
-    ["premiumCreator", "premium-creator.png"],
-    ["admin", "admin.png"],
-    ["owner", "owner.png"],
+  const tierBadge = document.querySelector("[data-member-dashboard-page] [data-member-tier-badge]");
+  const tierBadgeDirectories = new Map([
+    ["customer", "customer"],
+    ["creator", "creator"],
+    ["founding25", "founding-25"],
+    ["premiumCreator", "premium-creator"],
+    ["admin", "admin"],
+    ["owner", "owner"],
   ]);
   const memberDashboardMenuLink = document.querySelector("[data-member-dashboard-nav-link]");
   const defaultTitle = document.title;
@@ -133,9 +133,10 @@
         const member = account.user;
         const accountClass = String(member.accountClass || "");
         const accountClassLabel = String(member.accountClassLabel || "Member");
-        const badgeFile = tierBadgeFiles.get(accountClass);
-        if (tierBadge && badgeFile) {
-          tierBadge.src = `/assets/images/member-tier-badges/${badgeFile}`;
+        const tierAssetDirectory = tierBadgeDirectories.get(accountClass);
+        if (tierBadge && tierAssetDirectory) {
+          tierBadge.src = `/assets/images/membership-tiers/${tierAssetDirectory}/default/badge.webp`;
+          tierBadge.decoding = "async";
           tierBadge.alt = `${accountClassLabel} tier badge`;
           tierBadge.hidden = false;
         }
