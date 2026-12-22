@@ -1,3 +1,5 @@
+import { createEmailProvider } from "./email-provider.mjs";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const jsonHeaders = { "content-type": "application/json; charset=utf-8" };
 
@@ -180,11 +182,7 @@ async function allowSubmission(db, identity) {
 }
 
 async function sendEmail(env, message) {
-  const key = String(env.RESEND_API_KEY || "").trim();
-  const from = String(env.DISCUSSION_FROM_EMAIL || "").trim();
-  if (!key || !from) throw new Error("Discussion email delivery is not configured.");
-  const response = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ from, to: [message.to], subject: message.subject, html: message.html }) });
-  if (!response.ok) throw new Error("Discussion email delivery failed.");
+  await createEmailProvider(env).send({ ...message, sender: "support" });
 }
 
 function requireDb(env) { if (!env.TRG_ORDERS?.prepare) throw new Error("Discussion database is unavailable."); return env.TRG_ORDERS; }

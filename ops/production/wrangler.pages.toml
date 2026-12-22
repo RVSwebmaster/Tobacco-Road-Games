@@ -10,7 +10,7 @@ PAYMENT_PIPELINE_STAGE = "preview"
 NATIVE_LIVE_CHECKOUT_MODE = "disabled"
 NATIVE_GUEST_CHECKOUT_MODE = "disabled"
 NATIVE_GUEST_CLAIM_MODE = "disabled"
-RESEND_DELIVERY_ENABLED = "false"
+EMAIL_DELIVERY_ENABLED = "false"
 
 # This manifest is deployment-ready but deliberately leaves live checkout and email
 # disabled. Opaque production secrets remain Cloudflare-managed and must be verified
@@ -22,7 +22,7 @@ PUBLIC_SITE_ORIGIN = "https://tobaccoroadgames.com"
 NATIVE_LIVE_CHECKOUT_MODE = "disabled"
 NATIVE_GUEST_CHECKOUT_MODE = "disabled"
 NATIVE_GUEST_CLAIM_MODE = "disabled"
-RESEND_DELIVERY_ENABLED = "false"
+EMAIL_DELIVERY_ENABLED = "false"
 
 [[env.production.d1_databases]]
 binding = "TRG_ORDERS"
